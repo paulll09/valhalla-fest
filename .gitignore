@@ -26,3 +26,6 @@ pnpm-debug.log*
 # raw source videos (too large for git; optimized copies live in public/)
 assets/videos/*.MOV
 assets/videos/*.mov
+
+# local agent tooling
+.atl/
