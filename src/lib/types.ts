@@ -1,0 +1,37 @@
+export interface PriceStage {
+  label: string;
+  price: number;
+  /** Stage ends once this many tickets are sold (paid, including 4x3 free tickets). */
+  maxSold?: number;
+  /** Stage ends at this ISO date-time. */
+  endsAt?: string;
+}
+
+export interface Dj {
+  name: string;
+  role?: string;
+}
+
+export interface Faq {
+  question: string;
+  answer: string;
+}
+
+export interface Fiesta {
+  slug: string;
+  name: string;
+  tagline?: string;
+  /** ISO date-time when doors open. */
+  startsAt: string;
+  venue: string;
+  town: string;
+  mapsUrl?: string;
+  video?: string;
+  poster?: string;
+  capacity: number;
+  sold: number;
+  lowStockThreshold: number;
+  stages: PriceStage[];
+  djs: Dj[];
+  faq: Faq[];
+}
