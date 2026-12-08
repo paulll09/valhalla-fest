@@ -1,0 +1,74 @@
+---
+import type { Fiesta } from "../lib/types";
+import { currentStage, formatPrice } from "../lib/pricing";
+import { shortDate } from "../lib/dates";
+
+interface Props {
+  fiesta: Fiesta;
+}
+const { fiesta } = Astro.props;
+const { day, month } = shortDate(fiesta.startsAt);
+const stage = currentStage(fiesta.stages, fiesta.sold);
+---
+
+<a class="card" href={`/fiestas/${fiesta.slug}`}>
+  <div class="date">
+    <b>{day}</b>
+    <span>{month}</span>
+  </div>
+  <div class="info">
+    <h3>{fiesta.name}</h3>
+    <p>{fiesta.town} · desde {formatPrice(stage.price)}</p>
+  </div>
+  <span class="arrow" aria-hidden="true">→</span>
+</a>
+
+<style>
+  .card {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    color: inherit;
+    text-decoration: none;
+    transition: border-color 0.2s;
+  }
+  .card:hover,
+  .card:focus-visible {
+    border-color: var(--color-text);
+  }
+  .date {
+    min-width: 3.5rem;
+    text-align: center;
+    line-height: 1;
+  }
+  .date b {
+    display: block;
+    font-style: italic;
+    font-weight: 900;
+    font-size: 2rem;
+  }
+  .date span {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--color-muted);
+  }
+  .info {
+    flex: 1;
+  }
+  h3 {
+    font-size: 1.25rem;
+  }
+  p {
+    margin-top: 0.25rem;
+    color: var(--color-muted);
+    font-size: 0.9rem;
+  }
+  .arrow {
+    font-size: 1.5rem;
+  }
+</style>

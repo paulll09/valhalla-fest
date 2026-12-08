@@ -1,16 +1,63 @@
 ---
+import Layout from "../layouts/Layout.astro";
+import Hero from "../components/Hero.astro";
+import FiestaCard from "../components/FiestaCard.astro";
+import Footer from "../components/Footer.astro";
+import { upcomingFiestas } from "../data/fiestas";
+
+const [next, ...later] = upcomingFiestas();
 ---
 
-<html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
-	</head>
-	<body>
-		<h1>Astro</h1>
-	</body>
-</html>
+<Layout title="Valhalla Fest">
+  {
+    next ? (
+      <Hero fiesta={next} />
+    ) : (
+      <section class="empty">
+        <img src="/brand/logo-white.svg" alt="Valhalla" width="620" height="151" />
+        <p>Pronto anunciamos la próxima fiesta.</p>
+      </section>
+    )
+  }
+  {
+    later.length > 0 && (
+      <section class="upcoming">
+        <h2>Próximas fechas</h2>
+        <div class="list">
+          {later.map((fiesta) => (
+            <FiestaCard fiesta={fiesta} />
+          ))}
+        </div>
+      </section>
+    )
+  }
+  <Footer />
+</Layout>
+
+<style>
+  .upcoming {
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 2.5rem 1.25rem 0;
+  }
+  h2 {
+    font-size: clamp(2rem, 8vw, 2.75rem);
+    margin-bottom: 1.25rem;
+  }
+  .list {
+    display: grid;
+    gap: 0.75rem;
+  }
+  .empty {
+    min-height: 80svh;
+    display: grid;
+    place-content: center;
+    gap: 1rem;
+    text-align: center;
+    padding: 2rem;
+  }
+  .empty img {
+    width: min(80vw, 420px);
+    height: auto;
+  }
+</style>

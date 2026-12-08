@@ -1,0 +1,76 @@
+---
+interface Props {
+  target: string;
+}
+const { target } = Astro.props;
+const units = [
+  ["days", "días"],
+  ["hours", "hs"],
+  ["minutes", "min"],
+  ["seconds", "seg"],
+];
+---
+
+<div class="countdown" data-countdown={target} role="timer" aria-label="Cuenta regresiva">
+  {
+    units.map(([key, label]) => (
+      <div class="unit">
+        <b data-unit={key}>--</b>
+        <span>{label}</span>
+      </div>
+    ))
+  }
+</div>
+
+<script>
+  const pad = (n: number) => String(n).padStart(2, "0");
+
+  function tick(el: HTMLElement) {
+    const diff = Math.max(new Date(el.dataset.countdown!).getTime() - Date.now(), 0);
+    const parts: Record<string, number> = {
+      days: Math.floor(diff / 86_400_000),
+      hours: Math.floor(diff / 3_600_000) % 24,
+      minutes: Math.floor(diff / 60_000) % 60,
+      seconds: Math.floor(diff / 1000) % 60,
+    };
+    for (const [key, value] of Object.entries(parts)) {
+      const node = el.querySelector(`[data-unit="${key}"]`);
+      if (node) node.textContent = pad(value);
+    }
+  }
+
+  document.querySelectorAll<HTMLElement>("[data-countdown]").forEach((el) => {
+    tick(el);
+    setInterval(() => tick(el), 1000);
+  });
+</script>
+
+<style>
+  .countdown {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.5rem;
+  }
+  .unit {
+    text-align: center;
+    padding: 0.6rem 0;
+    border: 1px solid rgb(255 255 255 / 0.3);
+    border-radius: 16px;
+    background: rgb(255 255 255 / 0.05);
+    backdrop-filter: blur(6px);
+  }
+  b {
+    display: block;
+    font-style: italic;
+    font-weight: 900;
+    font-size: clamp(1.6rem, 6vw, 2.4rem);
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  span {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--color-muted);
+  }
+</style>
