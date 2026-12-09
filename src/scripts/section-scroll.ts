@@ -69,7 +69,9 @@ export function initSectionScroll(): void {
   }
 
   function decide({ deltaX, deltaY, event }: { deltaX: number; deltaY: number; event: WheelEvent | TouchEvent }): boolean {
-    // Horizontal gestures (e.g. the flyer carousel) are left to the browser.
+    // Two-finger gestures (pinch) never move sections.
+    if ("touches" in event && event.touches.length > 1) return false;
+    // Horizontal gestures are left to the browser.
     if (Math.abs(deltaX) > Math.abs(deltaY)) return true;
     // Page stays still behind the open menu.
     if (document.documentElement.classList.contains("menu-open")) return false;
@@ -132,8 +134,8 @@ export function initSectionScroll(): void {
   });
 
   // Freeze page scroll while the fullscreen menu is open.
-  new MutationObserver(() => {
-    if (document.documentElement.classList.contains("menu-open")) lenis.stop();
+  document.addEventListener("menu:toggle", (event) => {
+    if ((event as CustomEvent<{ open: boolean }>).detail.open) lenis.stop();
     else lenis.start();
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  });
 }

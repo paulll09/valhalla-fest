@@ -12,9 +12,8 @@ const embed = `https://www.google.com/maps/embed?origin=mfe&pb=!1m3!2m1!1s${venu
   </p>
   <a class="map" href={venue.mapsUrl} target="_blank" rel="noopener" aria-label={`Abrir ${venue.name} en Google Maps`}>
     <iframe
-      src={embed}
+      data-src={embed}
       title={`Mapa: ${venue.name}`}
-      loading="lazy"
       referrerpolicy="no-referrer-when-downgrade"
       tabindex="-1"
       aria-hidden="true"></iframe>

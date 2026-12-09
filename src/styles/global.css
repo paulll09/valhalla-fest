@@ -119,9 +119,7 @@ html.menu-open {
   translate: -50% 0;
   padding: 0.55rem 1.2rem;
   border-radius: var(--radius-pill);
-  background: rgb(30 30 30 / 0.72);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: rgb(20 20 20 / 0.82);
   color: var(--color-text);
   font-weight: 500;
   font-size: 1rem;
@@ -141,4 +139,9 @@ html {
 html.smooth-sections {
   scroll-snap-type: none;
   scroll-behavior: auto;
+}
+
+/* No pinch / double-tap zoom: it conflicts with full-screen section scrolling. */
+html {
+  touch-action: pan-y;
 }

@@ -44,5 +44,9 @@ const [nextFiesta] = upcomingFiestas();
 
 <script>
   import { initSectionScroll } from "../scripts/section-scroll";
+  import { deferEmbeds, pauseOffscreenVideos, preventPinchZoom } from "../scripts/performance";
   initSectionScroll();
+  deferEmbeds();
+  pauseOffscreenVideos();
+  preventPinchZoom();
 </script>

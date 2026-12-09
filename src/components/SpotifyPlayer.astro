@@ -1,32 +1,209 @@
 ---
+import type { Song } from "../lib/types";
 import { spotifyEmbedUrl } from "../lib/spotify";
 
 interface Props {
-  link?: string;
+  song?: Song;
 }
-const src = spotifyEmbedUrl(Astro.props.link);
+const { song } = Astro.props;
+const src = spotifyEmbedUrl(song?.spotify);
 ---
 
 {
-  src && (
-    <iframe
-      class="spotify"
-      src={src}
-      title="Escuchá en Spotify"
-      height="80"
-      loading="lazy"
-      allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-    />
+  song && src && (
+    <div class="sound">
+      <div class="label">
+        <span class="bars" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
+        <span>Sonando en la previa</span>
+      </div>
+      {/* Lightweight facade: the heavy Spotify embed loads only when tapped. */}
+      <div class="frame" data-spotify={src}>
+        <button class="facade" type="button" aria-label={`Escuchar ${song.title} en Spotify`}>
+          {song.cover && <img src={song.cover} alt="" width="56" height="56" loading="lazy" decoding="async" />}
+          <span class="meta">
+            <b>{song.title}</b>
+            <small>{song.artist}</small>
+          </span>
+          <span class="play" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20">
+              <path d="M8 5v14l11-7z" fill="currentColor" />
+            </svg>
+          </span>
+        </button>
+        <noscript>
+          <iframe src={src} title="Escuchá en Spotify" height="80" loading="lazy" />
+        </noscript>
+      </div>
+    </div>
   )
 }
 
+<script>
+  document.querySelectorAll<HTMLElement>("[data-spotify]").forEach((frame) => {
+    frame.querySelector("button")?.addEventListener("click", () => {
+      const iframe = document.createElement("iframe");
+      iframe.src = frame.dataset.spotify!;
+      iframe.title = "Escuchá en Spotify";
+      iframe.height = "80";
+      iframe.allow = "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture";
+      frame.classList.add("is-loading");
+      iframe.addEventListener("load", () => {
+        frame.classList.remove("is-loading");
+        frame.classList.add("is-loaded");
+      });
+      frame.replaceChildren(iframe);
+    });
+  });
+</script>
+
 <style>
-  .spotify {
+  .sound {
+    display: grid;
+    gap: 0.55rem;
+  }
+  .label {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-style: italic;
+    font-weight: 800;
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 12px;
+  }
+  .bars i {
+    width: 3px;
+    height: 100%;
+    background: var(--color-text);
+    border-radius: 1px;
+    transform-origin: bottom;
+    animation: eq 1s ease-in-out infinite;
+  }
+  .bars i:nth-child(2) {
+    animation-delay: -0.4s;
+  }
+  .bars i:nth-child(3) {
+    animation-delay: -0.7s;
+  }
+  .bars i:nth-child(4) {
+    animation-delay: -0.2s;
+  }
+  @keyframes eq {
+    0%,
+    100% {
+      transform: scaleY(0.3);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bars i {
+      animation: none;
+      transform: scaleY(0.6);
+    }
+  }
+  .frame {
+    height: 80px;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+  /* Spotify draws its own rounded card: drop our frame around it. */
+  .frame.is-loaded {
+    border: 0;
+    background: none;
+    border-radius: 12px;
+  }
+  .frame.is-loading {
+    background: linear-gradient(90deg, #111 0%, #1c1c1c 50%, #111 100%) 0 0 / 200% 100%;
+    animation: shimmer 1.2s linear infinite;
+  }
+  @keyframes shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+  .facade {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0 0.6rem 0 0.6rem;
+    background: none;
+    border: 0;
+    color: var(--color-text);
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+  }
+  .facade img {
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    object-fit: cover;
+    flex: none;
+  }
+  .meta {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 0.15rem;
+  }
+  .meta b {
+    font-style: italic;
+    font-weight: 900;
+    font-size: 1rem;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .meta small {
+    font-size: 0.8rem;
+    color: var(--color-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .play {
+    width: 48px;
+    height: 48px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--color-text);
+    color: var(--color-bg);
+    transition: transform 0.15s ease;
+  }
+  .play svg {
+    margin-left: 2px;
+  }
+  .facade:active .play {
+    transform: scale(0.92);
+  }
+  /* :global because the iframe is created at runtime, after Astro scoped the styles. */
+  .frame :global(iframe) {
     display: block;
     width: 100%;
     height: 80px;
     border: 0;
-    border-radius: 12px;
+    /* Lets the embed keep a transparent background around its rounded card. */
     color-scheme: normal;
   }
 </style>

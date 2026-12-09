@@ -43,6 +43,7 @@ const links = [
     button.setAttribute("aria-expanded", String(open));
     button.setAttribute("aria-label", open ? "Cerrar menú" : "Abrir menú");
     document.documentElement.classList.toggle("menu-open", open);
+    document.dispatchEvent(new CustomEvent("menu:toggle", { detail: { open } }));
     if (open) {
       menu.hidden = false;
       requestAnimationFrame(() => menu.classList.add("is-open"));

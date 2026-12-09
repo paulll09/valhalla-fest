@@ -11,8 +11,8 @@ interface Props {
 }
 const { fiesta, teaser } = Astro.props;
 // An announcement ("se viene") is curated by the organizers, so it takes priority.
-const spotify = teaser ? teaser.spotify : fiesta?.spotify;
-const hasPlayer = Boolean(spotifyEmbedUrl(spotify));
+const song = teaser ? teaser.song : fiesta?.song;
+const hasPlayer = Boolean(spotifyEmbedUrl(song?.spotify));
 const subtitle = teaser
   ? "Se viene algo grande. Enterate primero."
   : "Conseguí tu entrada para la próxima fiesta de Valhalla.";
@@ -29,7 +29,7 @@ const subtitle = teaser
   {
     hasPlayer && (
       <div class="player" data-reveal style="--reveal-delay: 200ms">
-        <SpotifyPlayer link={spotify} />
+        <SpotifyPlayer song={song} />
       </div>
     )
   }
@@ -62,13 +62,13 @@ const subtitle = teaser
   }
   .has-player {
     /* Leave room for the 80px Spotify player under the flyer. */
-    --flyer: min(82vw, 380px, calc((100svh - 15rem - 92px) * 0.5635));
+    --flyer: min(82vw, 380px, calc((100svh - 15rem - 120px) * 0.5635));
   }
   .flyer {
     width: var(--flyer);
   }
   .player {
     width: min(82vw, 380px);
-    margin-top: 12px;
+    margin-top: 14px;
   }
 </style>
