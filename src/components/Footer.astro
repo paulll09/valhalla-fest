@@ -9,9 +9,9 @@ import { site } from "../data/site";
     <a href="/galeria">Galería</a>
   </nav>
   <p>© {new Date().getFullYear()} {site.name}</p>
-  <div class="credit">
+  <a class="credit" href="https://aqtech.com.ar" target="_blank" rel="noopener">
     <img class="aq" src="/brand/aqtech.webp" alt="Desarrollado por AQ Tech" width="142" height="96" loading="lazy" decoding="async" />
-  </div>
+  </a>
 </footer>
 
 <style>
@@ -47,6 +47,7 @@ import { site } from "../data/site";
   }
   .credit {
     display: flex;
+    padding: 0.5rem;
   }
   .aq {
     height: 16px;
