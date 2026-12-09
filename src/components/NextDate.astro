@@ -25,8 +25,14 @@ const subtitle = teaser
   </header>
   <div class="flyer" data-reveal style="--reveal-delay: 120ms">
     {teaser ? <TeaserCard teaser={teaser} /> : fiesta && <FiestaCard fiesta={fiesta} />}
-    {hasPlayer && <div class="player"><SpotifyPlayer link={spotify} /></div>}
   </div>
+  {
+    hasPlayer && (
+      <div class="player" data-reveal style="--reveal-delay: 200ms">
+        <SpotifyPlayer link={spotify} />
+      </div>
+    )
+  }
 </section>
 
 <style>
@@ -62,6 +68,7 @@ const subtitle = teaser
     width: var(--flyer);
   }
   .player {
+    width: min(82vw, 380px);
     margin-top: 12px;
   }
 </style>
