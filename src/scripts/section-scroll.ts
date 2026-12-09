@@ -1,4 +1,4 @@
-import Lenis from "lenis";
+import type Lenis from "lenis";
 import "lenis/dist/lenis.css";
 
 const DURATION = 0.7; // seconds per section transition
@@ -10,21 +10,27 @@ const EDGE = 2; // px tolerance when comparing scroll positions
 const easeOutQuart = (t: number) => 1 - Math.pow(1 - t, 4);
 
 /**
- * Full-screen section scrolling: one wheel step, swipe or key press moves to the
+ * Desktop full-screen section scrolling: one wheel step or key press moves to the
  * next `.snap` section with an eased animation. Sections taller than the screen
  * scroll freely until their edge. Without JS, or with reduced motion, the native
- * CSS scroll snap in global.css applies instead.
+ * CSS scroll snap in global.css applies instead (also on every touch screen).
  */
-export function initSectionScroll(): void {
+export async function initSectionScroll(): Promise<void> {
   const sections = [...document.querySelectorAll<HTMLElement>(".snap")];
   if (sections.length < 2) return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // Touch screens use the native CSS scroll snap (global.css): it runs off the main thread,
+  // so it stays smooth even in in-app browsers (Instagram) and low-end phones.
+  if (window.matchMedia("(hover: none) and (pointer: coarse)").matches) return;
+
+  // Loaded only where it is used (desktop), so phones never download it.
+  const { default: LenisClass } = await import("lenis");
 
   let animating = false;
   let lastInputAt = 0;
   let touchTravel = 0;
 
-  const lenis = new Lenis({
+  const lenis: Lenis = new LenisClass({
     duration: DURATION,
     easing: easeOutQuart,
     syncTouch: true,

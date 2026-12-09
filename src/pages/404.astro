@@ -1,0 +1,40 @@
+---
+import Layout from "../layouts/Layout.astro";
+import Header from "../components/Header.astro";
+---
+
+<Layout title="Página no encontrada · Valhalla Fest">
+  <Header />
+  <main>
+    <img src="/brand/logo-white.svg" alt="Valhalla Fest" width="620" height="151" />
+    <h1>Esta página no existe</h1>
+    <p>Puede que el link esté mal o que la fiesta ya haya pasado.</p>
+    <a class="btn" href="/">Volver al inicio</a>
+  </main>
+</Layout>
+
+<style>
+  main {
+    min-height: 100svh;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 1.25rem;
+    padding: 2rem 1.25rem;
+    text-align: center;
+  }
+  img {
+    width: min(70vw, 320px);
+    height: auto;
+  }
+  h1 {
+    font-size: clamp(1.8rem, 7vw, 2.6rem);
+  }
+  p {
+    color: var(--color-muted);
+    max-width: 32ch;
+  }
+  .btn {
+    width: min(100%, 320px);
+  }
+</style>

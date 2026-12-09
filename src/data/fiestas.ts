@@ -11,7 +11,7 @@ export const fiestas: Fiesta[] = [
     town: "Las Lomitas",
     mapsUrl: "https://maps.app.goo.gl/TfMzk2Fx4z78P4CX6",
     video: "/media/hero-4598.mp4",
-    poster: "/media/hero-4598.jpg",
+    poster: "/media/hero-4598.webp",
     capacity: 600,
     sold: 563,
     lowStockThreshold: 60,

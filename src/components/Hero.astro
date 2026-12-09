@@ -5,19 +5,23 @@ interface Props {
 }
 const { headline, text } = Astro.props;
 ---
-
 <section class="hero snap">
   <div class="card" data-skeleton>
-    <video
+    <!-- Still frame first: tiny, high priority, it is what the user sees immediately (LCP). -->
+    <img
       class="bg"
-      src="/media/hero-4598.mp4"
-      poster="/media/hero-4598.jpg"
-      autoplay
-      muted
-      loop
-      playsinline
-      preload="metadata"
-      aria-hidden="true"></video>
+      src="/media/hero-4598.webp"
+      alt=""
+      width="720"
+      height="1280"
+      fetchpriority="high"
+      decoding="async"
+    />
+    <!-- The video downloads only after the page has loaded (see script) and fades in once playing. -->
+    <div class="bg video-wrap" aria-hidden="true">
+      <video data-src="/media/hero-4598.mp4" muted loop playsinline preload="none"></video>
+    </div>
+
     <div class="shade"></div>
     <div class="content">
       <img class="logo" src="/brand/logo-white.svg" alt="Valhalla Fest" width="620" height="151" />
@@ -37,11 +41,21 @@ const { headline, text } = Astro.props;
 </section>
 
 <script>
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    document.querySelectorAll<HTMLVideoElement>(".hero video").forEach((video) => {
-      video.removeAttribute("autoplay");
-      video.pause();
-    });
+  // Start the background video only after the page has loaded, so it never competes with
+  // the first paint. Skipped with reduced motion, Data Saver or a 2G connection.
+  type Connection = { saveData?: boolean; effectiveType?: string };
+  const video = document.querySelector<HTMLVideoElement>(".hero video[data-src]");
+  const connection = (navigator as Navigator & { connection?: Connection }).connection;
+  const lowData = Boolean(connection?.saveData) || /2g/.test(connection?.effectiveType ?? "");
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (video && !reduced && !lowData) {
+    video.addEventListener("playing", () => video.parentElement?.classList.add("is-playing"), { once: true });
+    const start = () => {
+      video.src = video.dataset.src!;
+      video.play().catch(() => {});
+    };
+    if (document.readyState === "complete") start();
+    else window.addEventListener("load", start, { once: true });
   }
 </script>
 
@@ -68,6 +82,18 @@ const { headline, text } = Astro.props;
     height: 100%;
     object-fit: cover;
     z-index: -2;
+  }
+  .video-wrap {
+    opacity: 0;
+    transition: opacity 0.8s ease;
+  }
+  .video-wrap.is-playing {
+    opacity: 1;
+  }
+  .video-wrap video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
   .shade {
     position: absolute;

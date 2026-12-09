@@ -32,27 +32,22 @@ export function pauseOffscreenVideos(): void {
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       const video = entry.target as HTMLVideoElement;
-      if (entry.isIntersecting && !reduced) video.play().catch(() => {});
+      // Only resume videos that were started (have a src); never start one here.
+      if (entry.isIntersecting && !reduced && video.currentSrc) video.play().catch(() => {});
       else video.pause();
     }
   });
-  document.querySelectorAll<HTMLVideoElement>("video[autoplay]").forEach((v) => observer.observe(v));
+  document.querySelectorAll<HTMLVideoElement>("video[data-src]").forEach((v) => observer.observe(v));
 }
 
 /**
  * Pinch zoom fights full-screen section scrolling, so it is disabled.
  * CSS `touch-action: pan-y` covers modern browsers; iOS Safari also needs its
- * proprietary gesture events cancelled.
+ * proprietary gesture events cancelled. No touchmove listener on purpose: a
+ * non-passive one would make every scroll wait for the main thread.
  */
 export function preventPinchZoom(): void {
   const cancel = (event: Event) => event.preventDefault();
   document.addEventListener("gesturestart", cancel, { passive: false });
   document.addEventListener("gesturechange", cancel, { passive: false });
-  document.addEventListener(
-    "touchmove",
-    (event) => {
-      if (event.touches.length > 1) event.preventDefault();
-    },
-    { passive: false },
-  );
 }
