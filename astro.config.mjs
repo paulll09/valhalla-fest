@@ -13,7 +13,7 @@ const kanit = {
 // https://astro.build/config
 export default defineConfig({
   // Public URL: used for canonical links and the WhatsApp/Instagram preview image.
-  site: "https://valhalla-fest.aquinopaul2002.workers.dev",
+  site: "https://valhalla-fest.valhallafest.workers.dev",
   fonts: [
     { ...kanit, weights: [400, 500], styles: ["normal"] },
     { ...kanit, weights: [800, 900], styles: ["italic"] },
