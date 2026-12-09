@@ -9,6 +9,10 @@ import { site } from "../data/site";
     <a href="/galeria">Galería</a>
   </nav>
   <p>© {new Date().getFullYear()} {site.name}</p>
+  <div class="credit">
+    <span>Desarrollado por</span>
+    <img class="aq" src="/brand/aqtech.webp" alt="AQ Tech" width="142" height="96" loading="lazy" decoding="async" />
+  </div>
 </footer>
 
 <style>
@@ -21,7 +25,7 @@ import { site } from "../data/site";
     justify-items: center;
     text-align: center;
   }
-  img {
+  img:not(.aq) {
     width: 160px;
     height: auto;
     opacity: 0.9;
@@ -41,5 +45,17 @@ import { site } from "../data/site";
   p {
     color: var(--color-muted);
     font-size: 0.8rem;
+  }
+  .credit {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    color: var(--color-muted);
+    font-size: 0.75rem;
+  }
+  .aq {
+    height: 26px;
+    width: auto;
+    opacity: 0.85;
   }
 </style>
