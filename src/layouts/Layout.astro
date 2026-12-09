@@ -1,6 +1,7 @@
 ---
 import { Font } from "astro:assets";
 import "../styles/global.css";
+import { site } from "../data/site";
 
 interface Props {
   title: string;
@@ -64,5 +65,16 @@ const ogImage = new URL("/og.jpg", Astro.site);
         targets.forEach((el) => observer.observe(el));
       }
     </script>
+    {
+      /* Cloudflare Web Analytics: only in the deployed build, once a token is set. */
+      import.meta.env.PROD && site.cfAnalyticsToken && (
+        <script
+          is:inline
+          type="module"
+          src="https://static.cloudflareinsights.com/beacon.min.js"
+          data-cf-beacon={JSON.stringify({ token: site.cfAnalyticsToken })}
+        />
+      )
+    }
   </body>
 </html>
