@@ -145,3 +145,47 @@ html.smooth-sections {
 html {
   touch-action: pan-y;
 }
+
+/* ---------- Skeletons ----------
+   [data-skeleton] shows a shimmer until its media (img/video/iframe) loads;
+   skeleton.ts then adds .is-ready and the media fades in. The shimmer moves a
+   pseudo-element with transform only, so it runs on the compositor. */
+[data-skeleton] {
+  position: relative;
+  background-color: #151515;
+  isolation: isolate;
+}
+[data-skeleton]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.06) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+[data-skeleton].is-ready::after {
+  animation: none;
+  opacity: 0;
+}
+.js [data-skeleton] > :is(img, video, iframe),
+.js [data-skeleton] > picture > img {
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+.js [data-skeleton].is-ready > :is(img, video, iframe),
+.js [data-skeleton].is-ready > picture > img {
+  opacity: 1;
+}
+@keyframes skeleton-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-skeleton]::after {
+    animation: none;
+    opacity: 0;
+  }
+}

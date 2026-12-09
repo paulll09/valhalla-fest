@@ -8,7 +8,7 @@ const { teaser } = Astro.props;
 ---
 
 <article class="teaser">
-  <div class="flyer">
+  <div class="flyer" data-skeleton>
     <picture>
       <source srcset={teaser.flyer} type="image/webp" />
       <img
@@ -35,5 +35,11 @@ const { teaser } = Astro.props;
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+</style>
+
+<style>
+  .pill {
+    z-index: 2;
   }
 </style>

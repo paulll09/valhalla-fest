@@ -1,10 +1,13 @@
 ---
 import { site } from "../data/site";
 
+// In-page anchors on the home page; absolute links from any other page.
+const onHome = Astro.url.pathname === "/";
+const home = onHome ? "" : "/";
 const links = [
-  { href: "#fechas", label: "Próximas fechas" },
-  { href: "#ubicacion", label: "Cómo llegar" },
-  { href: "/galeria", label: "Galería" },
+  { href: `${home}#fechas`, label: "Próximas fechas" },
+  { href: `${home}#ubicacion`, label: "Cómo llegar" },
+  { href: onHome ? "#galeria" : "/galeria", label: "Galería" },
   { href: site.instagram, label: "Instagram", external: true },
   { href: `https://wa.me/${site.whatsappGeneral}`, label: "WhatsApp", external: true },
 ];

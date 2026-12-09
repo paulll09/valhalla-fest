@@ -7,7 +7,7 @@ const { headline, text } = Astro.props;
 ---
 
 <section class="hero snap">
-  <div class="card">
+  <div class="card" data-skeleton>
     <video
       class="bg"
       src="/media/hero-4598.mp4"
@@ -175,5 +175,12 @@ const { headline, text } = Astro.props;
     .btn {
       animation: none;
     }
+  }
+</style>
+
+<style>
+  /* Keep the hero shimmer under the logo and text (video is -2, shade is -1). */
+  .card[data-skeleton]::after {
+    z-index: -1;
   }
 </style>

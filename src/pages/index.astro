@@ -3,6 +3,7 @@ import Layout from "../layouts/Layout.astro";
 import Header from "../components/Header.astro";
 import Hero from "../components/Hero.astro";
 import NextDate from "../components/NextDate.astro";
+import GallerySection from "../components/GallerySection.astro";
 import Location from "../components/Location.astro";
 import Footer from "../components/Footer.astro";
 import { upcomingFiestas } from "../data/fiestas";
@@ -20,6 +21,7 @@ const [nextFiesta] = upcomingFiestas();
     />
   </div>
   <NextDate fiesta={nextFiesta} teaser={teasers[0]} />
+  <GallerySection />
   <section class="last snap">
     <Location />
     <Footer />
@@ -44,7 +46,9 @@ const [nextFiesta] = upcomingFiestas();
 
 <script>
   import { initSectionScroll } from "../scripts/section-scroll";
+  import { initSkeletons } from "../scripts/skeleton";
   import { deferEmbeds, pauseOffscreenVideos, preventPinchZoom } from "../scripts/performance";
+  initSkeletons();
   initSectionScroll();
   deferEmbeds();
   pauseOffscreenVideos();

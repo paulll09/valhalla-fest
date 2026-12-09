@@ -1,0 +1,103 @@
+---
+import Layout from "../layouts/Layout.astro";
+import Header from "../components/Header.astro";
+import Footer from "../components/Footer.astro";
+import Lightbox from "../components/Lightbox.astro";
+import { navidad } from "../data/gallery";
+---
+
+<Layout title="Galería · Valhalla Fest">
+  <Header />
+  <main>
+    <header class="intro" data-reveal>
+      <h1>Galería</h1>
+      <p>{navidad.title} · {navidad.photos.length} fotos</p>
+    </header>
+    <div class="grid">
+      {
+        navidad.photos.map((photo, i) => (
+          <button
+            class="tile"
+            type="button"
+            data-open-photo={photo.id}
+            data-skeleton
+            style={`aspect-ratio: ${photo.width} / ${photo.height}`}
+            aria-label={`Ampliar: ${photo.alt}`}
+          >
+            <img
+              src={photo.sm}
+              alt={photo.alt}
+              width={photo.width}
+              height={photo.height}
+              loading={i < 4 ? "eager" : "lazy"}
+              decoding="async"
+            />
+          </button>
+        ))
+      }
+    </div>
+  </main>
+  <Footer />
+  <Lightbox photos={navidad.photos} />
+</Layout>
+
+<script>
+  import { initSkeletons } from "../scripts/skeleton";
+  initSkeletons();
+</script>
+
+<style>
+  main {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 6rem 1rem 3rem;
+  }
+  .intro {
+    text-align: center;
+    display: grid;
+    gap: 0.6rem;
+    margin-bottom: 2rem;
+  }
+  h1 {
+    font-size: clamp(2.4rem, 10vw, 4rem);
+  }
+  .intro p {
+    color: var(--color-muted);
+    font-style: italic;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-size: 0.85rem;
+  }
+  /* Masonry with CSS columns: keeps every photo's real proportions. */
+  .grid {
+    columns: 2;
+    column-gap: 8px;
+  }
+  @media (min-width: 700px) {
+    .grid {
+      columns: 3;
+    }
+  }
+  @media (min-width: 1100px) {
+    .grid {
+      columns: 4;
+    }
+  }
+  .tile {
+    display: block;
+    width: 100%;
+    margin: 0 0 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    overflow: hidden;
+    cursor: zoom-in;
+    break-inside: avoid;
+  }
+  .tile img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+</style>

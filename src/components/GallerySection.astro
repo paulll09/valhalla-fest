@@ -1,0 +1,96 @@
+---
+import { homePicks, navidad } from "../data/gallery";
+---
+
+<section class="gallery snap" id="galeria" aria-labelledby="galeria-title">
+  <header data-reveal>
+    <h2 id="galeria-title">Galería</h2>
+    <p>Así se vivió {navidad.title}.</p>
+  </header>
+  <div class="mosaic" data-reveal style="--reveal-delay: 120ms">
+    {
+      homePicks.map((photo, i) => (
+        <a class="tile" href={`/galeria#${photo.id}`} data-skeleton aria-label={`Ver foto: ${photo.alt}`}>
+          <img
+            src={photo.sm}
+            alt={photo.alt}
+            width={photo.width}
+            height={photo.height}
+            loading="lazy"
+            decoding="async"
+            sizes={i === 0 ? "(min-width: 900px) 50vw, 90vw" : "(min-width: 900px) 25vw, 45vw"}
+          />
+        </a>
+      ))
+    }
+  </div>
+  <a class="btn" href="/galeria" data-reveal style="--reveal-delay: 200ms">
+    Ver las {navidad.photos.length} fotos
+  </a>
+</section>
+
+<style>
+  .gallery {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.25rem;
+    padding: 4.5rem 1.25rem 1.5rem;
+  }
+  header {
+    text-align: center;
+    display: grid;
+    gap: 0.6rem;
+  }
+  h2 {
+    font-size: clamp(2rem, 8.4vw, 3.5rem);
+  }
+  header p {
+    color: #d4d4d4;
+    font-size: 1.05rem;
+  }
+  /* Bento: one big photo on top, four below. Height is capped so the section fits one screen. */
+  .mosaic {
+    width: min(100%, 1000px);
+    height: min(calc(100svh - 19rem), 640px);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1.4fr 1fr 1fr;
+    gap: 8px;
+  }
+  .tile {
+    display: block;
+    overflow: hidden;
+    border-radius: 18px;
+  }
+  .tile:first-child {
+    grid-column: 1 / -1;
+  }
+  .tile img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition:
+      opacity 0.45s ease,
+      transform 0.5s ease;
+  }
+  @media (hover: hover) {
+    .tile:hover img {
+      transform: scale(1.04);
+    }
+  }
+  @media (min-width: 900px) {
+    .mosaic {
+      grid-template-columns: 2fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+    }
+    .tile:first-child {
+      grid-column: 1;
+      grid-row: 1 / -1;
+    }
+  }
+  .btn {
+    width: min(100%, 420px);
+  }
+</style>

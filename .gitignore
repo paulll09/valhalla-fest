@@ -29,3 +29,5 @@ assets/videos/*.mov
 
 # local agent tooling
 .atl/
+assets/galeria/*.zip
+assets/galeria/raw/

@@ -57,3 +57,20 @@ export interface Song {
   artist: string;
   cover?: string;
 }
+
+export interface Photo {
+  id: string;
+  /** ~900px version for grids. */
+  sm: string;
+  /** ~1800px version for the lightbox. */
+  lg: string;
+  width: number;
+  height: number;
+  alt: string;
+}
+
+export interface Gallery {
+  slug: string;
+  title: string;
+  photos: Photo[];
+}

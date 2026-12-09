@@ -10,13 +10,16 @@ const embed = `https://www.google.com/maps/embed?origin=mfe&pb=!1m3!2m1!1s${venu
     <strong>{venue.name}</strong>
     <span>{venue.town}, Formosa</span>
   </p>
-  <a class="map" href={venue.mapsUrl} target="_blank" rel="noopener" aria-label={`Abrir ${venue.name} en Google Maps`}>
+  <a class="map" data-skeleton href={venue.mapsUrl} target="_blank" rel="noopener" aria-label={`Abrir ${venue.name} en Google Maps`}>
     <iframe
       data-src={embed}
       title={`Mapa: ${venue.name}`}
       referrerpolicy="no-referrer-when-downgrade"
       tabindex="-1"
       aria-hidden="true"></iframe>
+    <svg class="pin" viewBox="0 0 24 24" width="40" height="40" aria-hidden="true">
+      <path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" fill="currentColor" />
+    </svg>
   </a>
   <a class="btn" href={venue.mapsUrl} target="_blank" rel="noopener">Abrir en Google Maps</a>
 </div>
@@ -64,5 +67,23 @@ const embed = `https://www.google.com/maps/embed?origin=mfe&pb=!1m3!2m1!1s${venu
   .btn {
     width: 100%;
     max-width: 420px;
+  }
+</style>
+
+<style>
+  /* Pin shown on the skeleton while the map loads. */
+  .pin {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    color: #2e2e2e;
+    transition: opacity 0.3s ease;
+  }
+  .map:global(.is-ready) .pin {
+    opacity: 0;
+  }
+  .map {
+    position: relative;
   }
 </style>
