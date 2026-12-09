@@ -1,7 +1,6 @@
 ---
 import Layout from "../layouts/Layout.astro";
 import Hero from "../components/Hero.astro";
-import NextFiesta from "../components/NextFiesta.astro";
 import FiestaCard from "../components/FiestaCard.astro";
 import TeaserCard from "../components/TeaserCard.astro";
 import Location from "../components/Location.astro";
@@ -9,41 +8,31 @@ import Footer from "../components/Footer.astro";
 import { upcomingFiestas } from "../data/fiestas";
 import { teasers } from "../data/teasers";
 
-const [next, ...later] = upcomingFiestas();
+const fiestas = upcomingFiestas();
 const stagger = (index: number) => `--reveal-delay: ${Math.min(index, 4) * 90}ms`;
 ---
 
 <Layout title="Valhalla Fest">
-  <Hero next={next} />
-  {next && <NextFiesta fiesta={next} />}
-  {
-    teasers.length > 0 && (
-      <section class="section" id="se-viene">
-        <h2 data-reveal>Se viene</h2>
-        <div class="grid">
-          {teasers.map((teaser, index) => (
-            <div data-reveal style={stagger(index)}>
-              <TeaserCard teaser={teaser} />
-            </div>
-          ))}
-        </div>
-      </section>
-    )
-  }
-  {
-    later.length > 0 && (
-      <section class="section">
-        <h2 data-reveal>Próximas fechas</h2>
-        <div class="grid">
-          {later.map((fiesta, index) => (
-            <div data-reveal style={stagger(index)}>
-              <FiestaCard fiesta={fiesta} />
-            </div>
-          ))}
-        </div>
-      </section>
-    )
-  }
+  <Hero next={fiestas[0]} />
+  <section class="section" id="fechas">
+    <h2 data-reveal>Próximas fechas</h2>
+    <div class="grid">
+      {
+        teasers.map((teaser, index) => (
+          <div data-reveal style={stagger(index)}>
+            <TeaserCard teaser={teaser} />
+          </div>
+        ))
+      }
+      {
+        fiestas.map((fiesta, index) => (
+          <div data-reveal style={stagger(teasers.length + index)}>
+            <FiestaCard fiesta={fiesta} />
+          </div>
+        ))
+      }
+    </div>
+  </section>
   <Location />
   <Footer />
 </Layout>
@@ -53,6 +42,7 @@ const stagger = (index: number) => `--reveal-delay: ${Math.min(index, 4) * 90}ms
     max-width: 1100px;
     margin: 0 auto;
     padding: 2.5rem 1.25rem 0;
+    scroll-margin-top: 1rem;
   }
   h2 {
     font-size: clamp(2rem, 8vw, 2.75rem);
@@ -61,9 +51,7 @@ const stagger = (index: number) => `--reveal-delay: ${Math.min(index, 4) * 90}ms
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 1rem;
-  }
-  .grid > div {
-    display: grid;
+    gap: 1.5rem 1rem;
+    align-items: start;
   }
 </style>

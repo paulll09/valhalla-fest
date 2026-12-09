@@ -12,13 +12,13 @@ const date = next ? shortDate(next.startsAt) : undefined;
 <section class="hero">
   <video
     class="bg"
-    src="/media/hero-blur.mp4"
-    poster="/media/hero-blur.jpg"
+    src="/media/hero-4598.mp4"
+    poster="/media/hero-4598.jpg"
     autoplay
     muted
     loop
     playsinline
-    preload="auto"
+    preload="metadata"
     aria-hidden="true"></video>
   <div class="shade"></div>
   <div class="center">
@@ -29,7 +29,7 @@ const date = next ? shortDate(next.startsAt) : undefined;
   </div>
   {
     next && date && (
-      <a class="next" href="#proxima">
+      <a class="next" href="#fechas">
         <span>
           Próxima fiesta · {date.day} {date.month}
         </span>
@@ -74,7 +74,7 @@ const date = next ? shortDate(next.startsAt) : undefined;
     inset: 0;
     z-index: -1;
     background:
-      radial-gradient(ellipse at center, rgb(10 10 10 / 0.25) 0%, rgb(10 10 10 / 0.7) 75%),
+      radial-gradient(ellipse at center, rgb(10 10 10 / 0.45) 0%, rgb(10 10 10 / 0.65) 80%),
       linear-gradient(180deg, transparent 60%, var(--color-bg) 100%);
   }
   .center {
