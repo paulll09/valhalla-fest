@@ -12,7 +12,7 @@ const lowStock = isLowStock(fiesta.capacity, fiesta.sold, fiesta.lowStockThresho
 const image = fiesta.flyer ?? fiesta.poster;
 ---
 
-<a class="flyer" href={`/fiestas/${fiesta.slug}`} aria-label={`${fiesta.name}, ${date}: comprar entradas`}>
+<a class="flyer" href={`/comprar/${fiesta.slug}`} aria-label={`${fiesta.name}, ${date}: comprar entradas`}>
   {
     image ? (
       <img src={image} alt="" width="720" height="1280" loading="lazy" decoding="async" />

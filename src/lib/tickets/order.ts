@@ -2,14 +2,19 @@ import { formatPrice, orderTotal, ticketsToPay } from "../pricing";
 
 export const MAX_TICKETS_PER_ORDER = 20;
 
-/** Buyer "nombre y apellido": at least two words, 3-60 characters, spaces collapsed. */
+/**
+ * Buyer "nombre y apellido": at least two words, 3-60 characters, spaces collapsed and
+ * each word capitalized ("maría lópez" -> "María López") so lists and tickets look alike.
+ */
 export function cleanBuyerName(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const name = raw.replace(/\s+/g, " ").trim();
   if (name.length < 3 || name.length > 60) return null;
   if (name.split(" ").length < 2) return null;
   if (!/^[\p{L}\p{M}' .-]+$/u.test(name)) return null;
-  return name;
+  return name
+    .toLocaleLowerCase("es-AR")
+    .replace(/(^|[\s'-])(\p{L})/gu, (_, sep: string, letter: string) => sep + letter.toLocaleUpperCase("es-AR"));
 }
 
 export function isValidQuantity(value: unknown): value is number {

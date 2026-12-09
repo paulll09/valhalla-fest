@@ -189,3 +189,9 @@ html {
     opacity: 0;
   }
 }
+
+/* No grey/blue flash on tap (iOS/Android); buttons have their own :active feedback. */
+a,
+button {
+  -webkit-tap-highlight-color: transparent;
+}

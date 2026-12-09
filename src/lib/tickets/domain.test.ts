@@ -82,8 +82,8 @@ describe("staff session", () => {
 
 describe("purchase order", () => {
   it("requires name and surname", () => {
-    expect(cleanBuyerName("  juan   pérez ")).toBe("juan pérez");
-    expect(cleanBuyerName("María José O'Neil-Díaz")).toBe("María José O'Neil-Díaz");
+    expect(cleanBuyerName("  juan   pérez ")).toBe("Juan Pérez");
+    expect(cleanBuyerName("MARÍA JOSÉ o'neil-díaz")).toBe("María José O'Neil-Díaz");
     expect(cleanBuyerName("Juan")).toBeNull();
     expect(cleanBuyerName("Juan <script>")).toBeNull();
     expect(cleanBuyerName("")).toBeNull();
