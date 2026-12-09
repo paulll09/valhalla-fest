@@ -1,6 +1,7 @@
 ---
 import Layout from "../layouts/Layout.astro";
 import Hero from "../components/Hero.astro";
+import NextFiesta from "../components/NextFiesta.astro";
 import FiestaCard from "../components/FiestaCard.astro";
 import TeaserCard from "../components/TeaserCard.astro";
 import Location from "../components/Location.astro";
@@ -9,26 +10,21 @@ import { upcomingFiestas } from "../data/fiestas";
 import { teasers } from "../data/teasers";
 
 const [next, ...later] = upcomingFiestas();
+const stagger = (index: number) => `--reveal-delay: ${Math.min(index, 4) * 90}ms`;
 ---
 
 <Layout title="Valhalla Fest">
-  {
-    next ? (
-      <Hero fiesta={next} />
-    ) : (
-      <section class="empty">
-        <img src="/brand/logo-white.svg" alt="Valhalla" width="620" height="151" />
-        <p>Pronto anunciamos la próxima fiesta.</p>
-      </section>
-    )
-  }
+  <Hero next={next} />
+  {next && <NextFiesta fiesta={next} />}
   {
     teasers.length > 0 && (
       <section class="section" id="se-viene">
-        <h2>Se viene</h2>
+        <h2 data-reveal>Se viene</h2>
         <div class="grid">
-          {teasers.map((teaser) => (
-            <TeaserCard teaser={teaser} />
+          {teasers.map((teaser, index) => (
+            <div data-reveal style={stagger(index)}>
+              <TeaserCard teaser={teaser} />
+            </div>
           ))}
         </div>
       </section>
@@ -37,10 +33,12 @@ const [next, ...later] = upcomingFiestas();
   {
     later.length > 0 && (
       <section class="section">
-        <h2>Próximas fechas</h2>
+        <h2 data-reveal>Próximas fechas</h2>
         <div class="grid">
-          {later.map((fiesta) => (
-            <FiestaCard fiesta={fiesta} />
+          {later.map((fiesta, index) => (
+            <div data-reveal style={stagger(index)}>
+              <FiestaCard fiesta={fiesta} />
+            </div>
           ))}
         </div>
       </section>
@@ -65,16 +63,7 @@ const [next, ...later] = upcomingFiestas();
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     gap: 1rem;
   }
-  .empty {
-    min-height: 80svh;
+  .grid > div {
     display: grid;
-    place-content: center;
-    gap: 1rem;
-    text-align: center;
-    padding: 2rem;
-  }
-  .empty img {
-    width: min(80vw, 420px);
-    height: auto;
   }
 </style>
