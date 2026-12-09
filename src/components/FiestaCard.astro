@@ -1,6 +1,6 @@
 ---
 import type { Fiesta } from "../lib/types";
-import { currentStage, formatPrice } from "../lib/pricing";
+import { currentStage, formatPrice, isLowStock } from "../lib/pricing";
 import { shortDate } from "../lib/dates";
 
 interface Props {
@@ -9,39 +9,76 @@ interface Props {
 const { fiesta } = Astro.props;
 const { day, month } = shortDate(fiesta.startsAt);
 const stage = currentStage(fiesta.stages, fiesta.sold);
+const lowStock = isLowStock(fiesta.capacity, fiesta.sold, fiesta.lowStockThreshold);
+const image = fiesta.flyer ?? fiesta.poster;
 ---
 
-<a class="card" href={`/fiestas/${fiesta.slug}`}>
-  <div class="date">
-    <b>{day}</b>
-    <span>{month}</span>
-  </div>
-  <div class="info">
+<article class="card">
+  <a class="media" href={`/fiestas/${fiesta.slug}`} tabindex="-1" aria-hidden="true">
+    {
+      image ? (
+        <img src={image} alt="" width="720" height="1280" loading="lazy" decoding="async" />
+      ) : (
+        <div class="placeholder">
+          <img src="/brand/logo-white.svg" alt="" width="620" height="151" />
+        </div>
+      )
+    }
+    <div class="date">
+      <b>{day}</b>
+      <span>{month}</span>
+    </div>
+    {lowStock && <span class="tag">Quedan pocas</span>}
+  </a>
+  <div class="body">
     <h3>{fiesta.name}</h3>
     <p>{fiesta.town} · desde {formatPrice(stage.price)}</p>
+    <a class="btn" href={`/fiestas/${fiesta.slug}`}>Comprar entradas</a>
   </div>
-  <span class="arrow" aria-hidden="true">→</span>
-</a>
+</article>
 
 <style>
   .card {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    padding: 1rem 1.25rem;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-card);
-    color: inherit;
-    text-decoration: none;
-    transition: border-color 0.2s;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
   }
-  .card:hover,
-  .card:focus-visible {
-    border-color: var(--color-text);
+  .media {
+    position: relative;
+    display: block;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+  }
+  .media > img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.4s ease;
+  }
+  .card:hover .media > img {
+    transform: scale(1.04);
+  }
+  .placeholder {
+    height: 100%;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle at 50% 40%, #222, var(--color-bg));
+  }
+  .placeholder img {
+    width: 60%;
+    opacity: 0.8;
   }
   .date {
-    min-width: 3.5rem;
+    position: absolute;
+    top: 0.9rem;
+    left: 0.9rem;
+    background: var(--color-text);
+    color: var(--color-bg);
+    border-radius: 16px;
+    padding: 0.4rem 0.7rem;
     text-align: center;
     line-height: 1;
   }
@@ -49,26 +86,38 @@ const stage = currentStage(fiesta.stages, fiesta.sold);
     display: block;
     font-style: italic;
     font-weight: 900;
-    font-size: 2rem;
+    font-size: 1.6rem;
   }
   .date span {
-    font-size: 0.8rem;
+    font-size: 0.7rem;
+    font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.15em;
-    color: var(--color-muted);
+    letter-spacing: 0.12em;
   }
-  .info {
-    flex: 1;
+  .tag {
+    position: absolute;
+    top: 0.9rem;
+    right: 0.9rem;
+    background: rgb(10 10 10 / 0.7);
+    border: 1px solid var(--color-text);
+    border-radius: var(--radius-pill);
+    padding: 0.25rem 0.7rem;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .body {
+    padding: 1.1rem 1.25rem 1.25rem;
+    display: grid;
+    gap: 0.5rem;
   }
   h3 {
-    font-size: 1.25rem;
+    font-size: 1.6rem;
   }
   p {
-    margin-top: 0.25rem;
     color: var(--color-muted);
     font-size: 0.9rem;
-  }
-  .arrow {
-    font-size: 1.5rem;
+    margin-bottom: 0.5rem;
   }
 </style>

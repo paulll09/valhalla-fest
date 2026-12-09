@@ -28,10 +28,20 @@ export interface Fiesta {
   mapsUrl?: string;
   video?: string;
   poster?: string;
+  /** Vertical flyer image (9:16), shown on cards. */
+  flyer?: string;
   capacity: number;
   sold: number;
   lowStockThreshold: number;
   stages: PriceStage[];
   djs: Dj[];
   faq: Faq[];
+}
+
+/** Announcement without a confirmed date yet ("se viene algo"). */
+export interface Teaser {
+  title: string;
+  text: string;
+  flyer: string;
+  flyerFallback?: string;
 }

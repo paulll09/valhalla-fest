@@ -2,8 +2,10 @@
 import Layout from "../layouts/Layout.astro";
 import Hero from "../components/Hero.astro";
 import FiestaCard from "../components/FiestaCard.astro";
+import TeaserCard from "../components/TeaserCard.astro";
 import Footer from "../components/Footer.astro";
 import { upcomingFiestas } from "../data/fiestas";
+import { teasers } from "../data/teasers";
 
 const [next, ...later] = upcomingFiestas();
 ---
@@ -20,10 +22,22 @@ const [next, ...later] = upcomingFiestas();
     )
   }
   {
+    teasers.length > 0 && (
+      <section class="section" id="se-viene">
+        <h2>Se viene</h2>
+        <div class="grid">
+          {teasers.map((teaser) => (
+            <TeaserCard teaser={teaser} />
+          ))}
+        </div>
+      </section>
+    )
+  }
+  {
     later.length > 0 && (
-      <section class="upcoming">
+      <section class="section">
         <h2>Próximas fechas</h2>
-        <div class="list">
+        <div class="grid">
           {later.map((fiesta) => (
             <FiestaCard fiesta={fiesta} />
           ))}
@@ -35,8 +49,8 @@ const [next, ...later] = upcomingFiestas();
 </Layout>
 
 <style>
-  .upcoming {
-    max-width: 560px;
+  .section {
+    max-width: 1100px;
     margin: 0 auto;
     padding: 2.5rem 1.25rem 0;
   }
@@ -44,9 +58,10 @@ const [next, ...later] = upcomingFiestas();
     font-size: clamp(2rem, 8vw, 2.75rem);
     margin-bottom: 1.25rem;
   }
-  .list {
+  .grid {
     display: grid;
-    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 1rem;
   }
   .empty {
     min-height: 80svh;
