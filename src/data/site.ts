@@ -1,9 +1,9 @@
-// Contact data. WhatsApp links are hidden until the real number is chosen;
-// whatsappGeneral stays as the fallback for reservations (placeholder).
+// Contact data. WhatsApp links are hidden from header/footer for now;
+// whatsappGeneral receives ticket orders from /comprar (owner's test number).
 export const site = {
   name: "Valhalla Fest",
   instagram: "https://www.instagram.com/valhalla.fest_/",
-  whatsappGeneral: "5490000000000",
+  whatsappGeneral: "5493716400743",
   timeZone: "America/Argentina/Buenos_Aires",
   // Cloudflare Web Analytics site token (Dashboard > Web Analytics > Add a site).
   // Empty = no analytics script. Cookie-free, so no consent banner is needed.
