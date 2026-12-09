@@ -37,17 +37,20 @@ const subtitle = teaser
 
 <style>
   .next {
-    /* Flyer width limited by screen width and height so the section fits one screen. */
-    --flyer: min(82vw, 380px, calc((100svh - 15rem) * 0.5635));
+    /* Flyer width limited by screen width and height so the section fits one screen,
+       but never under 62vw: Safari banners or toolbars that eat height must not shrink it
+       (the section grows a little instead). */
+    --flyer: min(88vw, 380px, max(62vw, calc((100svh - 15.25rem) * 0.5635)));
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 4.5rem 1.25rem 1.5rem;
+    /* Top padding clears the fixed menu button (it ends ~85px from the top). */
+    padding: 5.75rem 1.25rem 1.5rem;
   }
   header {
     text-align: center;
-    margin-bottom: 1.5rem;
+    margin-bottom: 1rem;
     display: grid;
     gap: 0.6rem;
   }
@@ -62,13 +65,61 @@ const subtitle = teaser
   }
   .has-player {
     /* Leave room for the 80px Spotify player under the flyer. */
-    --flyer: min(82vw, 380px, calc((100svh - 15rem - 120px) * 0.5635));
+    --flyer: min(88vw, 380px, max(62vw, calc((100svh - 15.25rem - 120px) * 0.5635)));
   }
   .flyer {
     width: var(--flyer);
   }
   .player {
-    width: min(82vw, 380px);
+    width: min(88vw, 380px);
     margin-top: 14px;
+  }
+
+  /* Most visitors are on phones, where screen height is what limits the flyer.
+     On short screens the subtitle gives its room to the flyer. */
+  @media (max-width: 899px) and (max-height: 780px) {
+    header p {
+      display: none;
+    }
+    .next {
+      --flyer: min(88vw, 380px, max(62vw, calc((100svh - 11.25rem) * 0.5635)));
+    }
+    .has-player {
+      --flyer: min(88vw, 380px, max(62vw, calc((100svh - 11.25rem - 120px) * 0.5635)));
+    }
+  }
+
+  /* Wide screens: text and player beside the flyer, so the flyer can use the full height. */
+  @media (min-width: 900px) and (orientation: landscape) {
+    .next,
+    .has-player {
+      --flyer: min(42vw, 520px, calc((100svh - 7rem) * 0.5635));
+      display: grid;
+      grid-template-columns: minmax(0, 380px) var(--flyer);
+      grid-template-areas:
+        "header flyer"
+        "player flyer";
+      grid-template-rows: auto auto;
+      align-content: center;
+      justify-content: center;
+      column-gap: clamp(2.5rem, 6vw, 5rem);
+      padding-top: 4.5rem;
+    }
+    header {
+      grid-area: header;
+      align-self: end;
+      text-align: left;
+    }
+    header p {
+      margin: 0;
+    }
+    .flyer {
+      grid-area: flyer;
+    }
+    .player {
+      grid-area: player;
+      align-self: start;
+      width: 100%;
+    }
   }
 </style>
