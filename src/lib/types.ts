@@ -28,6 +28,8 @@ export interface Fiesta {
   mapsUrl?: string;
   video?: string;
   poster?: string;
+  /** Spotify share link (track, album or playlist) played under the flyer. */
+  spotify?: string;
   /** Vertical flyer image (9:16), shown on cards. */
   flyer?: string;
   capacity: number;
@@ -44,4 +46,6 @@ export interface Teaser {
   text: string;
   flyer: string;
   flyerFallback?: string;
+  /** Spotify share link (track, album or playlist) played under the flyer. */
+  spotify?: string;
 }

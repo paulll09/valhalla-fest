@@ -2,6 +2,8 @@
 import type { Fiesta, Teaser } from "../lib/types";
 import FiestaCard from "./FiestaCard.astro";
 import TeaserCard from "./TeaserCard.astro";
+import SpotifyPlayer from "./SpotifyPlayer.astro";
+import { spotifyEmbedUrl } from "../lib/spotify";
 
 interface Props {
   fiesta?: Fiesta;
@@ -9,18 +11,21 @@ interface Props {
 }
 const { fiesta, teaser } = Astro.props;
 // An announcement ("se viene") is curated by the organizers, so it takes priority.
+const spotify = teaser ? teaser.spotify : fiesta?.spotify;
+const hasPlayer = Boolean(spotifyEmbedUrl(spotify));
 const subtitle = teaser
   ? "Se viene algo grande. Enterate primero."
   : "Conseguí tu entrada para la próxima fiesta de Valhalla.";
 ---
 
-<section class="next snap" id="fechas" aria-labelledby="fechas-title">
+<section class:list={["next snap", { "has-player": hasPlayer }]} id="fechas" aria-labelledby="fechas-title">
   <header data-reveal>
     <h2 id="fechas-title">Próxima fecha</h2>
     <p>{subtitle}</p>
   </header>
   <div class="flyer" data-reveal style="--reveal-delay: 120ms">
     {teaser ? <TeaserCard teaser={teaser} /> : fiesta && <FiestaCard fiesta={fiesta} />}
+    {hasPlayer && <div class="player"><SpotifyPlayer link={spotify} /></div>}
   </div>
 </section>
 
@@ -49,7 +54,14 @@ const subtitle = teaser
     max-width: 30ch;
     margin: 0 auto;
   }
+  .has-player {
+    /* Leave room for the 80px Spotify player under the flyer. */
+    --flyer: min(82vw, 380px, calc((100svh - 15rem - 92px) * 0.5635));
+  }
   .flyer {
     width: var(--flyer);
+  }
+  .player {
+    margin-top: 12px;
   }
 </style>

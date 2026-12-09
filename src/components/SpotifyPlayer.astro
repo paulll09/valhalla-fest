@@ -1,0 +1,32 @@
+---
+import { spotifyEmbedUrl } from "../lib/spotify";
+
+interface Props {
+  link?: string;
+}
+const src = spotifyEmbedUrl(Astro.props.link);
+---
+
+{
+  src && (
+    <iframe
+      class="spotify"
+      src={src}
+      title="Escuchá en Spotify"
+      height="80"
+      loading="lazy"
+      allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+    />
+  )
+}
+
+<style>
+  .spotify {
+    display: block;
+    width: 100%;
+    height: 80px;
+    border: 0;
+    border-radius: 12px;
+    color-scheme: normal;
+  }
+</style>
