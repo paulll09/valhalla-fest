@@ -1,26 +1,32 @@
-const TRANSITION_MS = 800; // a bit longer than the section transition
+const IDLE_TIMEOUT_MS = 1500; // upper bound when the main thread never goes idle
+
+/** Runs work when the browser is idle (e.g. after a scroll transition), with a fallback. */
+function whenIdle(work: () => void): void {
+  if ("requestIdleCallback" in window) window.requestIdleCallback(work, { timeout: IDLE_TIMEOUT_MS });
+  else setTimeout(work, 200);
+}
 
 /**
- * Third-party embeds (Spotify, Google Maps) are heavy. They load only once their
- * section is on screen and the scroll transition has finished, so they never
- * compete with the animation.
+ * Third-party embeds (Spotify, Google Maps) are heavy and slow to boot. They start
+ * loading one screen before their section arrives, during idle time, so they are
+ * ready when the visitor gets there without competing with the scroll animation.
  */
 export function deferEmbeds(): void {
   const frames = document.querySelectorAll<HTMLIFrameElement>("iframe[data-src]");
+  const load = (frame: HTMLIFrameElement) => whenIdle(() => (frame.src = frame.dataset.src!));
   if (!("IntersectionObserver" in window)) {
-    frames.forEach((frame) => (frame.src = frame.dataset.src!));
+    frames.forEach(load);
     return;
   }
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
-        const frame = entry.target as HTMLIFrameElement;
-        observer.unobserve(frame);
-        setTimeout(() => (frame.src = frame.dataset.src!), TRANSITION_MS);
+        observer.unobserve(entry.target);
+        load(entry.target as HTMLIFrameElement);
       }
     },
-    { threshold: 0.6 },
+    { rootMargin: "100% 0px" },
   );
   frames.forEach((frame) => observer.observe(frame));
 }

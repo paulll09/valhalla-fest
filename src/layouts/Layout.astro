@@ -36,6 +36,8 @@ const ogImage = new URL("/og.jpg", Astro.site);
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <Font cssVariable="--font-kanit" preload />
+    <!-- Warm up the Spotify embed's origin: it sits one screen below the hero. -->
+    <link rel="preconnect" href="https://open.spotify.com" />
     <title>{title}</title>
     <script is:inline>
       document.documentElement.classList.add("js");
