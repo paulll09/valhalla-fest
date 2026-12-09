@@ -29,3 +29,10 @@ export function dayMonth(iso: string): string {
     new Date(iso),
   );
 }
+
+/** "01:00" (24 h, venue time zone) */
+export function timeOfDay(iso: string): string {
+  return new Intl.DateTimeFormat("es-AR", { ...opts, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
+    new Date(iso),
+  );
+}

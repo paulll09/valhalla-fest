@@ -7,8 +7,12 @@ export interface TicketImageData {
   seq: number;
   of: number;
   fiestaName: string;
-  dateLabel: string;
+  /** "25 DIC" */
+  dateShort: string;
+  /** "01:00" */
+  time: string;
   venue: string;
+  town: string;
 }
 
 const WIDTH = 1080;
@@ -39,12 +43,25 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, font: (size: numbe
   }
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  ctx.fill();
+const INK = "#0a0a0a";
+
+/** Letter-spaced small caps label (canvas letterSpacing is not supported everywhere). */
+function spacedText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, spacing: number) {
+  const chars = [...text];
+  const width = chars.reduce((sum, c) => sum + ctx.measureText(c).width, 0) + spacing * (chars.length - 1);
+  let cursor = x - width / 2;
+  ctx.textAlign = "left";
+  for (const c of chars) {
+    ctx.fillText(c, cursor, y);
+    cursor += ctx.measureText(c).width + spacing;
+  }
+  ctx.textAlign = "center";
 }
 
+/**
+ * "Ticket blanco" design: white ticket on black, black band with the logo, date/time/access
+ * boxes, a perforated tear line with notches, and the QR below it (black on white scans best).
+ */
 export async function drawTicket(data: TicketImageData): Promise<HTMLCanvasElement> {
   const family = fontFamily();
   const display = (size: number) => `italic 900 ${size}px ${family}`;
@@ -55,47 +72,109 @@ export async function drawTicket(data: TicketImageData): Promise<HTMLCanvasEleme
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
   const ctx = canvas.getContext("2d")!;
+  const center = WIDTH / 2;
 
-  ctx.fillStyle = "#0a0a0a";
+  ctx.fillStyle = INK;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  // Ticket body, clipped so the black band follows its rounded corners.
+  const tx = 52;
+  const ty = 52;
+  const tw = WIDTH - tx * 2;
+  const th = HEIGHT - ty * 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(tx, ty, tw, th, 56);
+  ctx.clip();
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(tx, ty, tw, th);
+  ctx.fillStyle = INK;
+  ctx.fillRect(tx, ty, tw, 232);
+  ctx.restore();
 
   const logo = await loadLogo().catch(() => null);
   if (logo) {
     const w = 560;
-    ctx.drawImage(logo, (WIDTH - w) / 2, 90, w, (w * 151) / 620);
+    ctx.drawImage(logo, center - w / 2, ty + 48, w, (w * 151) / 620);
   }
 
   ctx.textAlign = "center";
-  ctx.fillStyle = "#ffffff";
-  fitText(ctx, data.fiestaName.toUpperCase(), display, 96, WIDTH - 140);
-  ctx.fillText(data.fiestaName.toUpperCase(), WIDTH / 2, 330);
-  ctx.fillStyle = "#a3a3a3";
-  fitText(ctx, `${data.dateLabel} · ${data.venue}`, body, 40, WIDTH - 140);
-  ctx.fillText(`${data.dateLabel} · ${data.venue}`, WIDTH / 2, 395);
+  ctx.fillStyle = INK;
+  fitText(ctx, data.fiestaName.toUpperCase(), display, 116, tw - 120);
+  ctx.fillText(data.fiestaName.toUpperCase(), center, 432);
+  ctx.fillStyle = "#404040";
+  const place = `${data.venue} · ${data.town}`;
+  fitText(ctx, place, body, 36, tw - 120);
+  ctx.fillText(place, center, 492);
 
-  // White card with the QR: black on white with a quiet zone scans best in dim light.
-  const card = 760;
-  const cardX = (WIDTH - card) / 2;
-  const cardY = 450;
-  ctx.fillStyle = "#ffffff";
-  roundRect(ctx, cardX, cardY, card, card, 44);
+  // Date / time / access boxes.
+  const gx = tx + 60;
+  const gy = 530;
+  const gw = tw - 120;
+  const gh = 132;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(gx, gy, gw, gh, 28);
+  ctx.stroke();
+  const cells: Array<[string, string]> = [
+    ["FECHA", data.dateShort],
+    ["HORA", data.time],
+    ["ACCESO", "GENERAL"],
+  ];
+  const cw = gw / cells.length;
+  cells.forEach(([label, value], i) => {
+    const cx = gx + cw * i + cw / 2;
+    if (i > 0) {
+      ctx.beginPath();
+      ctx.moveTo(gx + cw * i, gy);
+      ctx.lineTo(gx + cw * i, gy + gh);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#525252";
+    ctx.font = body(24);
+    spacedText(ctx, label, cx, gy + 48, 3);
+    ctx.fillStyle = INK;
+    fitText(ctx, value, display, 40, cw - 24);
+    ctx.fillText(value, cx, gy + 102);
+  });
+
+  // Tear line with side notches.
+  const tearY = 714;
+  ctx.setLineDash([16, 12]);
+  ctx.strokeStyle = "rgb(10 10 10 / 0.33)";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(tx + 50, tearY);
+  ctx.lineTo(tx + tw - 50, tearY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = INK;
+  for (const x of [tx, tx + tw]) {
+    ctx.beginPath();
+    ctx.arc(x, tearY, 40, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const qrSize = 500;
   const qr = document.createElement("canvas");
   await QRCode.toCanvas(qr, data.token, {
     errorCorrectionLevel: "M",
-    margin: 2,
-    width: card - 80,
+    margin: 0,
+    width: qrSize,
     color: { dark: "#000000ff", light: "#ffffffff" },
   });
-  ctx.drawImage(qr, cardX + 40, cardY + 40, card - 80, card - 80);
+  ctx.drawImage(qr, center - qrSize / 2, 762, qrSize, qrSize);
 
-  ctx.fillStyle = "#ffffff";
-  fitText(ctx, data.buyer.toUpperCase(), display, 80, WIDTH - 140);
-  ctx.fillText(data.buyer.toUpperCase(), WIDTH / 2, 1335);
-  ctx.font = body(44);
-  ctx.fillText(data.of > 1 ? `Entrada ${data.seq} de ${data.of}` : "Entrada general", WIDTH / 2, 1410);
-  ctx.fillStyle = "#a3a3a3";
-  ctx.font = body(32);
-  ctx.fillText("Válida para un solo ingreso · Mostrala en la puerta", WIDTH / 2, 1500);
+  ctx.fillStyle = INK;
+  fitText(ctx, data.buyer.toUpperCase(), display, 64, tw - 120);
+  ctx.fillText(data.buyer.toUpperCase(), center, 1354);
+  ctx.fillStyle = "#404040";
+  ctx.font = body(34);
+  ctx.fillText(`${data.of > 1 ? `Entrada ${data.seq} de ${data.of}` : "Entrada general"} · Un solo ingreso`, center, 1414);
+  ctx.fillStyle = "#737373";
+  ctx.font = body(28);
+  ctx.fillText("Mostrala en la puerta", center, 1480);
 
   return canvas;
 }

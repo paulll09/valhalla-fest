@@ -2,11 +2,24 @@
 import Layout from "../layouts/Layout.astro";
 import LoginForm from "../components/staff/LoginForm.astro";
 import { fiestas } from "../data/fiestas";
-import { dayMonth } from "../lib/dates";
+import { dayMonth, shortDate, timeOfDay } from "../lib/dates";
 
 // Static fiesta details used on the ticket image; sales come from the API.
 const details = Object.fromEntries(
-  fiestas.map((f) => [f.slug, { name: f.name, dateLabel: dayMonth(f.startsAt), venue: f.venue }]),
+  fiestas.map((f) => {
+    const { day, month } = shortDate(f.startsAt);
+    return [
+      f.slug,
+      {
+        name: f.name,
+        dateLabel: dayMonth(f.startsAt),
+        dateShort: `${day} ${month.toUpperCase()}`,
+        time: timeOfDay(f.startsAt),
+        venue: f.venue,
+        town: f.town,
+      },
+    ];
+  }),
 );
 ---
 
@@ -111,7 +124,10 @@ const details = Object.fromEntries(
 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const panel = $("panel");
-  const details = JSON.parse(panel.dataset.details!) as Record<string, { name: string; dateLabel: string; venue: string }>;
+  const details = JSON.parse(panel.dataset.details!) as Record<
+    string,
+    { name: string; dateLabel: string; dateShort: string; time: string; venue: string; town: string }
+  >;
   const fiestaSelect = $<HTMLSelectElement>("fiesta");
 
   let stats: FiestaStats[] = [];
@@ -191,8 +207,10 @@ const details = Object.fromEntries(
         seq: t.seq,
         of: t.of,
         fiestaName: info?.name ?? t.fiesta,
-        dateLabel: info?.dateLabel ?? "",
+        dateShort: info?.dateShort ?? "",
+        time: info?.time ?? "",
         venue: info?.venue ?? "",
+        town: info?.town ?? "",
       });
       previews.append(canvas);
       files.push(await canvasToFile(canvas, ticketFileName(t.fiesta, t.buyer, t.seq, t.of)));
