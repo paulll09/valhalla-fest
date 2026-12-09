@@ -1,14 +1,13 @@
 import Lenis from "lenis";
 import "lenis/dist/lenis.css";
 
-const DURATION = 1.1; // seconds per section transition
-const QUIET_MS = 220; // input silence required before the next transition (absorbs trackpad inertia)
+const DURATION = 0.7; // seconds per section transition
+const QUIET_MS = 150; // input silence required before the next transition (absorbs trackpad inertia)
 const TOUCH_THRESHOLD = 40; // px of finger travel needed to change section
 const EDGE = 2; // px tolerance when comparing scroll positions
 
-// Slow start, smooth glide, soft landing.
-const easeInOutQuart = (t: number) =>
-  t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
+// Responds instantly, then glides to a soft stop.
+const easeOutQuart = (t: number) => 1 - Math.pow(1 - t, 4);
 
 /**
  * Full-screen section scrolling: one wheel step, swipe or key press moves to the
@@ -27,7 +26,7 @@ export function initSectionScroll(): void {
 
   const lenis = new Lenis({
     duration: DURATION,
-    easing: easeInOutQuart,
+    easing: easeOutQuart,
     syncTouch: true,
     gestureOrientation: "vertical",
     autoRaf: true,
@@ -48,7 +47,7 @@ export function initSectionScroll(): void {
     touchTravel = 0;
     lenis.scrollTo(section, {
       duration: DURATION,
-      easing: easeInOutQuart,
+      easing: easeOutQuart,
       force: true,
       onComplete: waitForQuiet,
     });
