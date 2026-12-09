@@ -1,57 +1,36 @@
 ---
 import Layout from "../layouts/Layout.astro";
+import Header from "../components/Header.astro";
 import Hero from "../components/Hero.astro";
-import FiestaCard from "../components/FiestaCard.astro";
-import TeaserCard from "../components/TeaserCard.astro";
+import FechasCarousel from "../components/FechasCarousel.astro";
 import Location from "../components/Location.astro";
 import Footer from "../components/Footer.astro";
 import { upcomingFiestas } from "../data/fiestas";
 import { teasers } from "../data/teasers";
 
 const fiestas = upcomingFiestas();
-const stagger = (index: number) => `--reveal-delay: ${Math.min(index, 4) * 90}ms`;
 ---
 
 <Layout title="Valhalla Fest">
-  <Hero next={fiestas[0]} />
-  <section class="section" id="fechas">
-    <h2 data-reveal>Próximas fechas</h2>
-    <div class="grid">
-      {
-        teasers.map((teaser, index) => (
-          <div data-reveal style={stagger(index)}>
-            <TeaserCard teaser={teaser} />
-          </div>
-        ))
-      }
-      {
-        fiestas.map((fiesta, index) => (
-          <div data-reveal style={stagger(teasers.length + index)}>
-            <FiestaCard fiesta={fiesta} />
-          </div>
-        ))
-      }
-    </div>
-  </section>
+  <div class="top">
+    <Header />
+    <Hero
+      headline={["La fiesta", "que nadie", "se pierde"]}
+      text="Las noches más esperadas de Las Lomitas: buena música, tu gente y una fiesta que se vive una sola vez."
+    />
+  </div>
+  <FechasCarousel fiestas={fiestas} teasers={teasers} />
   <Location />
   <Footer />
 </Layout>
 
 <style>
-  .section {
-    max-width: 1100px;
-    margin: 0 auto;
-    padding: 2.5rem 1.25rem 0;
-    scroll-margin-top: 1rem;
+  .top {
+    position: relative;
   }
-  h2 {
-    font-size: clamp(2rem, 8vw, 2.75rem);
-    margin-bottom: 1.25rem;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 1.5rem 1rem;
-    align-items: start;
+  .top :global(.header) {
+    top: calc(1.1rem + 12px);
+    left: calc(1.1rem + 12px);
+    right: calc(1.1rem + 12px);
   }
 </style>

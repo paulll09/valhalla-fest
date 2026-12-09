@@ -1,44 +1,38 @@
 ---
-import type { Fiesta } from "../lib/types";
-import { shortDate } from "../lib/dates";
-
 interface Props {
-  next?: Fiesta;
+  headline: string[];
+  text: string;
 }
-const { next } = Astro.props;
-const date = next ? shortDate(next.startsAt) : undefined;
+const { headline, text } = Astro.props;
 ---
 
 <section class="hero">
-  <video
-    class="bg"
-    src="/media/hero-4598.mp4"
-    poster="/media/hero-4598.jpg"
-    autoplay
-    muted
-    loop
-    playsinline
-    preload="metadata"
-    aria-hidden="true"></video>
-  <div class="shade"></div>
-  <div class="center">
-    <h1>
-      <img class="logo" src="/brand/logo-white.svg" alt="Valhalla Fest" width="620" height="151" />
-    </h1>
-    <p class="tagline">Bienvenidos al Valhalla</p>
+  <div class="card">
+    <video
+      class="bg"
+      src="/media/hero-4598.mp4"
+      poster="/media/hero-4598.jpg"
+      autoplay
+      muted
+      loop
+      playsinline
+      preload="metadata"
+      aria-hidden="true"></video>
+    <div class="shade"></div>
+    <div class="content">
+      <h1>
+        {
+          headline.map((line, index) => (
+            <span class="line">
+              <span style={`--i: ${index}`}>{line}</span>
+            </span>
+          ))
+        }
+      </h1>
+      <p class="text">{text}</p>
+      <a class="btn" href="#fechas">Comprar entradas</a>
+    </div>
   </div>
-  {
-    next && date && (
-      <a class="next" href="#fechas">
-        <span>
-          Próxima fiesta · {date.day} {date.month}
-        </span>
-        <span class="arrow" aria-hidden="true">
-          ↓
-        </span>
-      </a>
-    )
-  }
 </section>
 
 <script>
@@ -52,12 +46,19 @@ const date = next ? shortDate(next.startsAt) : undefined;
 
 <style>
   .hero {
+    padding: 12px;
+    height: 100svh;
+    min-height: 560px;
+  }
+  .card {
     position: relative;
-    min-height: 100svh;
-    display: grid;
-    place-items: center;
+    height: 100%;
+    border-radius: 44px;
     overflow: hidden;
     isolation: isolate;
+    display: flex;
+    align-items: flex-end;
+    transform-origin: 50% 0%;
   }
   .bg {
     position: absolute;
@@ -66,79 +67,57 @@ const date = next ? shortDate(next.startsAt) : undefined;
     height: 100%;
     object-fit: cover;
     z-index: -2;
-    animation: drift 24s ease-in-out infinite alternate;
-    will-change: transform;
   }
   .shade {
     position: absolute;
     inset: 0;
     z-index: -1;
-    background:
-      radial-gradient(ellipse at center, rgb(10 10 10 / 0.45) 0%, rgb(10 10 10 / 0.65) 80%),
-      linear-gradient(180deg, transparent 60%, var(--color-bg) 100%);
+    background: linear-gradient(
+      180deg,
+      rgb(10 10 10 / 0.35) 0%,
+      rgb(10 10 10 / 0.25) 35%,
+      rgb(10 10 10 / 0.85) 100%
+    );
   }
-  .center {
+  .content {
+    width: 100%;
+    max-width: 760px;
+    padding: 0 1.5rem 2rem;
     display: grid;
-    justify-items: center;
-    gap: 1.25rem;
-    padding: 0 1.5rem;
-    text-align: center;
+    gap: 1.1rem;
   }
   h1 {
-    line-height: 0;
+    font-size: clamp(3.4rem, 17vw, 7.5rem);
+    line-height: 0.88;
+    letter-spacing: -0.01em;
   }
-  .logo {
-    width: min(86vw, 640px);
-    height: auto;
-    filter: drop-shadow(0 0 28px rgb(255 255 255 / 0.25));
-    animation: logo-in 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  .line {
+    display: block;
+    overflow: hidden;
+    padding-right: 0.12em;
   }
-  .tagline {
-    font-style: italic;
-    font-weight: 800;
-    font-size: clamp(1rem, 4.2vw, 1.5rem);
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
+  .line > span {
+    display: block;
+    animation: line-up 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(var(--i) * 110ms + 150ms);
+  }
+  .text {
+    font-size: clamp(1rem, 4vw, 1.2rem);
+    line-height: 1.4;
     color: #e5e5e5;
-    animation: fade-up 0.9s 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    max-width: 34ch;
+    animation: fade-up 0.8s 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
-  .next {
-    position: absolute;
-    bottom: max(1.75rem, env(safe-area-inset-bottom));
-    left: 50%;
-    translate: -50% 0;
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.6rem 1.1rem;
-    border: 1px solid rgb(255 255 255 / 0.35);
-    border-radius: var(--radius-pill);
-    background: rgb(10 10 10 / 0.35);
-    color: var(--color-text);
-    text-decoration: none;
-    font-size: 0.8rem;
-    font-weight: 500;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    white-space: nowrap;
-    animation: fade-up 0.9s 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  .btn {
+    width: 100%;
+    max-width: 480px;
+    font-size: 1.05rem;
+    padding: 1.1rem 1.5rem;
+    animation: fade-up 0.8s 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
-  .arrow {
-    display: inline-block;
-    animation: bounce 2s 1.8s ease-in-out infinite;
-  }
-  @keyframes drift {
+  @keyframes line-up {
     from {
-      transform: scale(1.05);
-    }
-    to {
-      transform: scale(1.15);
-    }
-  }
-  @keyframes logo-in {
-    from {
-      opacity: 0;
-      transform: translateY(18px) scale(0.94) skewX(-6deg);
+      transform: translateY(105%);
     }
   }
   @keyframes fade-up {
@@ -147,21 +126,38 @@ const date = next ? shortDate(next.startsAt) : undefined;
       transform: translateY(14px);
     }
   }
-  @keyframes bounce {
-    0%,
-    100% {
-      transform: translateY(0);
+
+  /* Immersive exit: the hero card shrinks and fades as you scroll past it.
+     Runs on the compositor; browsers without scroll timelines keep it static. */
+  @supports (animation-timeline: scroll()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .card {
+        animation: hero-exit linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 90svh;
+      }
+      .bg {
+        animation: hero-zoom linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 90svh;
+      }
     }
-    50% {
-      transform: translateY(5px);
+  }
+  @keyframes hero-exit {
+    to {
+      transform: scale(0.9);
+      opacity: 0.35;
+    }
+  }
+  @keyframes hero-zoom {
+    to {
+      transform: scale(1.15);
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .bg,
-    .logo,
-    .tagline,
-    .next,
-    .arrow {
+    .line > span,
+    .text,
+    .btn {
       animation: none;
     }
   }

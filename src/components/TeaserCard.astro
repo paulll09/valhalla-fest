@@ -7,28 +7,33 @@ interface Props {
 const { teaser } = Astro.props;
 ---
 
-<picture class="flyer">
-  <source srcset={teaser.flyer} type="image/webp" />
-  <img
-    src={teaser.flyerFallback ?? teaser.flyer}
-    alt={`${teaser.title}: ${teaser.text}`}
-    width="941"
-    height="1670"
-    loading="lazy"
-    decoding="async"
-  />
-</picture>
+<article class="teaser">
+  <div class="flyer">
+    <picture>
+      <source srcset={teaser.flyer} type="image/webp" />
+      <img
+        src={teaser.flyerFallback ?? teaser.flyer}
+        alt={`${teaser.title}: ${teaser.text}`}
+        width="941"
+        height="1670"
+        loading="lazy"
+        decoding="async"
+      />
+    </picture>
+    <span class="pill">Próximamente</span>
+  </div>
+</article>
 
 <style>
   .flyer {
-    display: block;
-    width: 100%;
+    position: relative;
+    aspect-ratio: 941 / 1670;
+    border-radius: var(--radius-card);
+    overflow: hidden;
   }
   img {
     width: 100%;
-    height: auto;
-    aspect-ratio: 941 / 1670;
+    height: 100%;
     object-fit: cover;
-    border-radius: var(--radius-card);
   }
 </style>

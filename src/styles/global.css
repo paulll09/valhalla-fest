@@ -106,3 +106,24 @@ html {
     transition: none;
   }
 }
+
+html.menu-open {
+  overflow: hidden;
+}
+
+/* Date pill shown over flyers. */
+.pill {
+  position: absolute;
+  top: 1rem;
+  left: 50%;
+  translate: -50% 0;
+  padding: 0.55rem 1.2rem;
+  border-radius: var(--radius-pill);
+  background: rgb(30 30 30 / 0.72);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--color-text);
+  font-weight: 500;
+  font-size: 1rem;
+  white-space: nowrap;
+}

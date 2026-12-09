@@ -22,3 +22,10 @@ export function longDate(iso: string): string {
     minute: "2-digit",
   }).format(new Date(iso));
 }
+
+/** "25 de diciembre" */
+export function dayMonth(iso: string): string {
+  return new Intl.DateTimeFormat("es-AR", { ...opts, day: "numeric", month: "long" }).format(
+    new Date(iso),
+  );
+}

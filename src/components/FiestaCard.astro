@@ -1,20 +1,20 @@
 ---
 import type { Fiesta } from "../lib/types";
 import { isLowStock } from "../lib/pricing";
-import { shortDate } from "../lib/dates";
+import { dayMonth } from "../lib/dates";
 
 interface Props {
   fiesta: Fiesta;
 }
 const { fiesta } = Astro.props;
-const { day, month } = shortDate(fiesta.startsAt);
+const date = dayMonth(fiesta.startsAt);
 const lowStock = isLowStock(fiesta.capacity, fiesta.sold, fiesta.lowStockThreshold);
 const image = fiesta.flyer ?? fiesta.poster;
 const href = `/fiestas/${fiesta.slug}`;
 ---
 
 <article class="fiesta">
-  <a class="flyer" href={href} aria-label={`${fiesta.name}, ${day} ${month}`}>
+  <a class="flyer" href={href} aria-label={`${fiesta.name}, ${date}`}>
     {
       image ? (
         <img src={image} alt="" width="720" height="1280" loading="lazy" decoding="async" />
@@ -24,10 +24,7 @@ const href = `/fiestas/${fiesta.slug}`;
         </div>
       )
     }
-    <div class="date">
-      <b>{day}</b>
-      <span>{month}</span>
-    </div>
+    <span class="pill">{date}</span>
     {lowStock && <span class="tag">Quedan pocas</span>}
   </a>
   <a class="btn" href={href}>Comprar entradas</a>
@@ -36,7 +33,7 @@ const href = `/fiestas/${fiesta.slug}`;
 <style>
   .fiesta {
     display: grid;
-    gap: 0.75rem;
+    gap: 0.9rem;
   }
   .flyer {
     position: relative;
@@ -52,10 +49,6 @@ const href = `/fiestas/${fiesta.slug}`;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform 0.4s ease;
-  }
-  .flyer:hover > img {
-    transform: scale(1.03);
   }
   .placeholder {
     height: 100%;
@@ -67,40 +60,19 @@ const href = `/fiestas/${fiesta.slug}`;
     width: 60%;
     opacity: 0.8;
   }
-  .date {
-    position: absolute;
-    top: 0.9rem;
-    left: 0.9rem;
-    background: var(--color-text);
-    color: var(--color-bg);
-    border-radius: 16px;
-    padding: 0.4rem 0.7rem;
-    text-align: center;
-    line-height: 1;
-  }
-  .date b {
-    display: block;
-    font-style: italic;
-    font-weight: 900;
-    font-size: 1.6rem;
-  }
-  .date span {
-    font-size: 0.7rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-  }
   .tag {
     position: absolute;
-    top: 0.9rem;
-    right: 0.9rem;
-    background: rgb(10 10 10 / 0.7);
-    border: 1px solid var(--color-text);
+    bottom: 1rem;
+    left: 50%;
+    translate: -50% 0;
+    background: var(--color-text);
+    color: var(--color-bg);
     border-radius: var(--radius-pill);
-    padding: 0.25rem 0.7rem;
-    font-size: 0.7rem;
+    padding: 0.3rem 0.9rem;
+    font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.1em;
     text-transform: uppercase;
+    white-space: nowrap;
   }
 </style>
