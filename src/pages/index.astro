@@ -3,6 +3,7 @@ import Layout from "../layouts/Layout.astro";
 import Hero from "../components/Hero.astro";
 import FiestaCard from "../components/FiestaCard.astro";
 import TeaserCard from "../components/TeaserCard.astro";
+import Location from "../components/Location.astro";
 import Footer from "../components/Footer.astro";
 import { upcomingFiestas } from "../data/fiestas";
 import { teasers } from "../data/teasers";
@@ -45,6 +46,7 @@ const [next, ...later] = upcomingFiestas();
       </section>
     )
   }
+  <Location />
   <Footer />
 </Layout>
 

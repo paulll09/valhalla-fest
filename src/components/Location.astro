@@ -1,0 +1,66 @@
+---
+import { venue } from "../data/venue";
+
+const embed = `https://www.google.com/maps/embed?origin=mfe&pb=!1m3!2m1!1s${venue.lat},${venue.lng}!6i16`;
+---
+
+<section class="location" id="ubicacion">
+  <h2>Cómo llegar</h2>
+  <p class="place">
+    <strong>{venue.name}</strong>
+    <span>{venue.town}, Formosa</span>
+  </p>
+  <div class="map">
+    <iframe
+      src={embed}
+      title={`Mapa: ${venue.name}`}
+      loading="lazy"
+      referrerpolicy="no-referrer-when-downgrade"
+      allowfullscreen></iframe>
+  </div>
+  <a class="btn" href={venue.mapsUrl} target="_blank" rel="noopener">Abrir en Google Maps</a>
+</section>
+
+<style>
+  .location {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 2.5rem 1.25rem 0;
+    display: grid;
+    gap: 1rem;
+  }
+  h2 {
+    font-size: clamp(2rem, 8vw, 2.75rem);
+  }
+  .place {
+    display: grid;
+    gap: 0.15rem;
+  }
+  .place strong {
+    font-style: italic;
+    font-weight: 800;
+    font-size: 1.3rem;
+    text-transform: uppercase;
+  }
+  .place span {
+    color: var(--color-muted);
+  }
+  .map {
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    aspect-ratio: 4 / 3;
+    max-height: 420px;
+    width: 100%;
+  }
+  iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    filter: grayscale(1) invert(0.92) contrast(0.9);
+  }
+  .btn {
+    width: 100%;
+    max-width: 420px;
+  }
+</style>
