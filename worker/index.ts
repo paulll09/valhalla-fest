@@ -27,6 +27,8 @@ export interface Env {
 }
 
 const MAX_FAILURES = 10;
+/** Shared by several people and guessable online: refuse short passwords. */
+const MIN_PASSWORD_LENGTH = 10;
 const FAILURE_WINDOW_MS = 15 * 60 * 1000;
 
 class HttpError extends Error {
@@ -74,8 +76,16 @@ function sessionCookie(value: string, maxAgeSeconds: number): string {
   return `${SESSION_COOKIE}=${value}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAgeSeconds}`;
 }
 
+/**
+ * Sessions are signed with a key that includes the password: changing ADMIN_PASSWORD logs
+ * everyone out, without touching TOKEN_SECRET (which would invalidate every ticket sent).
+ */
+function sessionKey(env: Env): string {
+  return `${env.TOKEN_SECRET}|session|${env.ADMIN_PASSWORD}`;
+}
+
 async function requireSession(request: Request, env: Env): Promise<Session> {
-  const session = await readSession(readCookie(request.headers.get("cookie"), SESSION_COOKIE), env.TOKEN_SECRET);
+  const session = await readSession(readCookie(request.headers.get("cookie"), SESSION_COOKIE), sessionKey(env));
   if (!session) throw new HttpError(401, "Iniciá sesión");
   return session;
 }
@@ -151,18 +161,18 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
     async ({ request, env, repo }) => {
       const ip = request.headers.get("cf-connecting-ip") ?? "local";
       const now = Date.now();
-      if ((await repo.recentFailures(ip, now - FAILURE_WINDOW_MS)) >= MAX_FAILURES) {
-        throw new HttpError(429, "Demasiados intentos. Probá de nuevo en 15 minutos.");
-      }
       const data = await body(request);
       const name = cleanStaffName(data.name);
       if (!name) throw new HttpError(400, "Escribí tu nombre (2 a 40 letras)");
+      // Count first, then compare: parallel bursts cannot skip the limit.
+      if ((await repo.registerAttempt(ip, now, now - FAILURE_WINDOW_MS)) > MAX_FAILURES) {
+        throw new HttpError(429, "Demasiados intentos. Probá de nuevo en 15 minutos.");
+      }
       if (typeof data.password !== "string" || !(await safeEqual(data.password, env.ADMIN_PASSWORD))) {
-        await repo.recordFailure(ip, now);
         throw new HttpError(401, "Contraseña incorrecta");
       }
       await repo.clearFailures(ip);
-      const value = await createSession(name, env.TOKEN_SECRET, now);
+      const value = await createSession(name, sessionKey(env), now);
       return json({ name }, 200, { "set-cookie": sessionCookie(value, SESSION_TTL_MS / 1000) });
     },
   ],
@@ -304,8 +314,13 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
 export async function handleApi(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   try {
-    if (!env.TOKEN_SECRET || env.TOKEN_SECRET.length < 32 || !env.ADMIN_PASSWORD) {
-      throw new HttpError(500, "Falta configurar ADMIN_PASSWORD o TOKEN_SECRET");
+    if (!env.TOKEN_SECRET || env.TOKEN_SECRET.length < 32 || (env.ADMIN_PASSWORD ?? "").length < MIN_PASSWORD_LENGTH) {
+      console.error(`Config: TOKEN_SECRET needs 32+ chars, ADMIN_PASSWORD ${MIN_PASSWORD_LENGTH}+ chars`);
+      throw new HttpError(500, "El sistema no está configurado.");
+    }
+    // Every write must be JSON: forces a CORS preflight for cross-site requests (CSRF defence).
+    if (request.method === "POST" && !request.headers.get("content-type")?.includes("application/json")) {
+      throw new HttpError(415, "Se esperaba JSON");
     }
     const repo = createRepo(env.DB);
     let methodMismatch = false;

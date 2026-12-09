@@ -47,23 +47,13 @@ export function createRepo(db: D1Database) {
   return {
     /** Valid (not voided) tickets: they count as sold for stage pricing and capacity. */
     async soldCount(fiesta: string): Promise<number> {
-      const row = await db
-        .prepare("SELECT COUNT(*) AS n FROM tickets WHERE fiesta = ?1 AND voided_at IS NULL")
-        .bind(fiesta)
-        .first<{ n: number }>();
-      return row?.n ?? 0;
+      return (await this.counts(fiesta)).issued;
     },
 
+    /** One-row read: counters are maintained by triggers (migrations/0002). */
     async counts(fiesta: string): Promise<FiestaCounts> {
       const row = await db
-        .prepare(
-          `SELECT
-             COALESCE(SUM(voided_at IS NULL), 0) AS issued,
-             COALESCE(SUM(used_at IS NOT NULL AND voided_at IS NULL), 0) AS used,
-             COALESCE(SUM(voided_at IS NOT NULL), 0) AS voided,
-             COALESCE(SUM(CASE WHEN voided_at IS NULL THEN price ELSE 0 END), 0) AS revenue
-           FROM tickets WHERE fiesta = ?1`,
-        )
+        .prepare("SELECT issued, used, voided, revenue FROM fiesta_counts WHERE fiesta = ?1")
         .bind(fiesta)
         .first<FiestaCounts>();
       return row ?? { issued: 0, used: 0, voided: 0, revenue: 0 };
@@ -168,21 +158,21 @@ export function createRepo(db: D1Database) {
       return { status: "used", ticket };
     },
 
-    async recentFailures(ip: string, since: number): Promise<number> {
-      const row = await db
-        .prepare("SELECT COUNT(*) AS n FROM login_failures WHERE ip = ?1 AND at > ?2")
-        .bind(ip, since)
-        .first<{ n: number }>();
-      return row?.n ?? 0;
-    },
-
-    async recordFailure(ip: string, now: number): Promise<void> {
-      await db.batch([
-        db.prepare("INSERT INTO login_failures (ip, at) VALUES (?1, ?2)").bind(ip, now),
+    /**
+     * Records the attempt BEFORE checking the password and returns how many attempts this IP
+     * made in the window, this one included. Insert and count run in one transaction, so a
+     * burst of parallel requests cannot all see a count under the limit.
+     */
+    async registerAttempt(ip: string, now: number, since: number): Promise<number> {
+      const [, , counted] = await db.batch<{ n: number }>([
         db.prepare("DELETE FROM login_failures WHERE at < ?1").bind(now - 24 * 60 * 60 * 1000),
+        db.prepare("INSERT INTO login_failures (ip, at) VALUES (?1, ?2)").bind(ip, now),
+        db.prepare("SELECT COUNT(*) AS n FROM login_failures WHERE ip = ?1 AND at > ?2").bind(ip, since),
       ]);
+      return counted.results[0]?.n ?? 0;
     },
 
+    /** A successful login forgives the IP's earlier attempts. */
     async clearFailures(ip: string): Promise<void> {
       await db.prepare("DELETE FROM login_failures WHERE ip = ?1").bind(ip).run();
     },

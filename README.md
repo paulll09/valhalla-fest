@@ -22,7 +22,10 @@ by hand (unreadable QR: check the ID) or voided.
 - QR codes carry a signed token (`VH1.<id>.<HMAC>`): they cannot be forged or guessed.
 - Each ticket is marked as used in one atomic database update, so two phones cannot let the same QR in.
 - Staff share one password; each person types their name, which is recorded on every sale and scan.
-  Sessions last 16 hours. After 10 wrong passwords an IP is blocked for 15 minutes.
+  Sessions last 16 hours; changing `ADMIN_PASSWORD` logs everyone out (tickets stay valid).
+  After 10 failed logins an IP is blocked for 15 minutes.
+- Stats and door scans read one counter row per fiesta (kept by database triggers), so thousands of
+  scans stay well inside the D1 free plan.
 
 ## One-time Cloudflare setup
 
@@ -37,7 +40,7 @@ Copy the `database_id` it prints into `wrangler.jsonc` (replace the zeros), then
 
 ```sh
 npm run db:migrate                         # creates the tables in the real database
-npx wrangler secret put ADMIN_PASSWORD     # the staff password
+npx wrangler secret put ADMIN_PASSWORD     # the staff password (10+ characters)
 npx wrangler secret put TOKEN_SECRET       # 32+ random characters; never change it after selling
 ```
 

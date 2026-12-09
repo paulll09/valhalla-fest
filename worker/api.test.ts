@@ -1,5 +1,5 @@
 // Integration tests: the real API handler against a local D1 (SQLite via wrangler's miniflare).
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import { handleApi, type Env } from "./index";
@@ -11,16 +11,35 @@ const BASE = "https://valhalla.test";
 let proxy: Awaited<ReturnType<typeof getPlatformProxy<{ DB: D1Database }>>>;
 let env: Env;
 
+const MIGRATIONS = readdirSync(new URL("../migrations/", import.meta.url))
+  .filter((f) => f.endsWith(".sql"))
+  .sort();
+
+/** Splits a migration into statements; trigger bodies (BEGIN ... END;) stay whole. */
+function statements(sql: string): string[] {
+  const out: string[] = [];
+  let current = "";
+  let inTrigger = false;
+  for (const line of sql.replace(/--.*$/gm, "").split("\n")) {
+    current += line + "\n";
+    if (/^\s*BEGIN\s*$/i.test(line)) inTrigger = true;
+    if (inTrigger ? /^\s*END;\s*$/i.test(line) : /;\s*$/.test(line)) {
+      out.push(current.trim().replace(/;$/, ""));
+      current = "";
+      inTrigger = false;
+    }
+  }
+  return out.filter(Boolean);
+}
+
 async function resetDb(db: D1Database) {
-  for (const table of ["tickets", "orders", "login_failures"]) {
+  for (const table of ["tickets", "orders", "login_failures", "fiesta_counts"]) {
     await db.prepare(`DROP TABLE IF EXISTS ${table}`).run();
   }
-  const sql = readFileSync(new URL("../migrations/0001_tickets.sql", import.meta.url), "utf8")
-    .replace(/--.*$/gm, "")
-    .split(";")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  for (const statement of sql) await db.prepare(statement).run();
+  for (const file of MIGRATIONS) {
+    const sql = readFileSync(new URL(`../migrations/${file}`, import.meta.url), "utf8");
+    for (const statement of statements(sql)) await db.prepare(statement).run();
+  }
 }
 
 function call(path: string, init: { method?: string; body?: unknown; cookie?: string; ip?: string } = {}) {
@@ -98,12 +117,56 @@ describe("staff login (S3)", () => {
     expect(otherIp.status).toBe(200);
   });
 
-  it("rejects non-JSON posts (CSRF guard)", async () => {
-    const res = await handleApi(
-      new Request(BASE + "/api/login", { method: "POST", body: "name=Ana&password=x" }),
-      env,
+  it("evaluates at most 10 passwords from a parallel burst", async () => {
+    const statuses = await Promise.all(
+      Array.from({ length: 40 }, () =>
+        call("/api/login", { ip: "9.9.9.9", body: { name: "X Y", password: "bad" } }).then((r) => r.status),
+      ),
     );
-    expect(res.status).toBe(415);
+    expect(statuses.filter((s) => s === 401).length).toBeLessThanOrEqual(10);
+    expect(statuses.filter((s) => s === 429).length).toBeGreaterThanOrEqual(30);
+  });
+
+  it("logs everyone out when the password changes, tickets stay valid", async () => {
+    const cookie = await login();
+    const { data } = await issue(cookie, "reyes-2027", "Juan Pérez", 1);
+    const before = env.ADMIN_PASSWORD;
+    env.ADMIN_PASSWORD = "otra-clave-nueva";
+    try {
+      expect((await call("/api/me", { cookie })).status).toBe(401);
+      const fresh = (await call("/api/login", { body: { name: "Ana", password: "otra-clave-nueva" } }))
+        .headers.get("set-cookie")!
+        .split(";")[0];
+      const scan = (await (await call("/api/scan", { cookie: fresh, body: { fiesta: "reyes-2027", token: data.tickets[0].token } })).json()) as any;
+      expect(scan.status).toBe("ok");
+    } finally {
+      env.ADMIN_PASSWORD = before;
+    }
+  });
+
+  it("refuses to run with a short staff password", async () => {
+    const before = env.ADMIN_PASSWORD;
+    env.ADMIN_PASSWORD = "corta";
+    try {
+      expect((await call("/api/precio/reyes-2027")).status).toBe(500);
+    } finally {
+      env.ADMIN_PASSWORD = before;
+    }
+  });
+
+  it("rejects non-JSON posts on every write route (CSRF guard)", async () => {
+    const cookie = await login();
+    const { data } = await issue(cookie, "reyes-2027", "Juan Pérez", 1);
+    const id = data.tickets[0].id;
+    for (const path of ["/api/login", "/api/logout", `/api/admin/tickets/${id}/void`, `/api/admin/tickets/${id}/checkin`]) {
+      const res = await handleApi(
+        new Request(BASE + path, { method: "POST", headers: { cookie, "content-type": "text/plain" }, body: "x" }),
+        env,
+      );
+      expect(res.status, path).toBe(415);
+    }
+    const list = (await (await call("/api/admin/tickets?fiesta=reyes-2027", { cookie })).json()) as any;
+    expect(list.tickets[0]).toMatchObject({ usedAt: null, voidedAt: null });
   });
 });
 
@@ -246,6 +309,31 @@ describe("dashboard (S5)", () => {
     expect(await list("&status=used")).toMatchObject([{ buyer: "Juan Pérez", usedBy: "Ana" }]);
     expect(await list("&status=pending")).toHaveLength(3);
     expect(await list("&status=void")).toHaveLength(1);
+  });
+});
+
+describe("D1 free-plan budget (S4, S6)", () => {
+  it("keeps counters equal to the tickets table and reads one row per stats query", async () => {
+    const cookie = await login();
+    const orders = [];
+    for (let i = 0; i < 15; i++) orders.push((await issue(cookie, "reyes-2027", "Grupo Grande", 20)).data);
+    for (const t of orders[0].tickets.slice(0, 5)) {
+      await call("/api/scan", { cookie, body: { fiesta: "reyes-2027", token: t.token } });
+    }
+    await call("/api/scan", { cookie, body: { fiesta: "reyes-2027", token: orders[0].tickets[0].token } }); // repeat
+    for (const t of orders[1].tickets.slice(0, 3)) await call(`/api/admin/tickets/${t.id}/void`, { cookie, body: {} });
+
+    const truth = await env.DB.prepare(
+      `SELECT SUM(voided_at IS NULL) AS issued, SUM(used_at IS NOT NULL AND voided_at IS NULL) AS used,
+              SUM(voided_at IS NOT NULL) AS voided, SUM(CASE WHEN voided_at IS NULL THEN price ELSE 0 END) AS revenue
+       FROM tickets WHERE fiesta = 'reyes-2027'`,
+    ).first();
+    const counters = await env.DB.prepare("SELECT issued, used, voided, revenue FROM fiesta_counts WHERE fiesta = ?1")
+      .bind("reyes-2027")
+      .all();
+    expect(counters.results[0]).toEqual(truth);
+    expect(counters.results[0]).toMatchObject({ issued: 297, used: 5, voided: 3 });
+    expect(counters.meta.rows_read).toBeLessThanOrEqual(1);
   });
 });
 
