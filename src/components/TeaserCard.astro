@@ -1,6 +1,5 @@
 ---
 import type { Teaser } from "../lib/types";
-import { site } from "../data/site";
 
 interface Props {
   teaser: Teaser;
@@ -8,49 +7,29 @@ interface Props {
 const { teaser } = Astro.props;
 ---
 
-<article class="teaser">
-  <picture>
-    <source srcset={teaser.flyer} type="image/webp" />
-    <img
-      src={teaser.flyerFallback ?? teaser.flyer}
-      alt={`${teaser.title}: ${teaser.text}`}
-      width="941"
-      height="1670"
-      loading="lazy"
-      decoding="async"
-    />
-  </picture>
-  <div class="body">
-    <h3>{teaser.title}</h3>
-    <p>{teaser.text}</p>
-    <a class="btn btn-outline" href={site.instagram} target="_blank" rel="noopener">
-      Enterate primero en Instagram
-    </a>
-  </div>
-</article>
+<picture class="flyer">
+  <source srcset={teaser.flyer} type="image/webp" />
+  <img
+    src={teaser.flyerFallback ?? teaser.flyer}
+    alt={`${teaser.title}: ${teaser.text}`}
+    width="941"
+    height="1670"
+    loading="lazy"
+    decoding="async"
+  />
+</picture>
 
 <style>
-  .teaser {
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
-    overflow: hidden;
+  .flyer {
+    display: block;
+    width: 100%;
+    max-width: 420px;
   }
   img {
     width: 100%;
     height: auto;
     aspect-ratio: 941 / 1670;
     object-fit: cover;
-  }
-  .body {
-    padding: 1.25rem;
-    display: grid;
-    gap: 0.75rem;
-  }
-  h3 {
-    font-size: 1.5rem;
-  }
-  p {
-    color: var(--color-muted);
+    border-radius: var(--radius-card);
   }
 </style>
