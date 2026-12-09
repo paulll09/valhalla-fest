@@ -204,6 +204,19 @@ describe("door scan (S4)", () => {
     expect(await scan("reyes-2027", voided.data.tickets[0].token)).toBe("void");
   });
 
+  it("checks a ticket in manually from the list, only once", async () => {
+    const cookie = await login("Puerta 2");
+    const { data } = await issue(cookie, "reyes-2027", "Juan Pérez", 1);
+    const id = data.tickets[0].id;
+    const first = (await (await call(`/api/admin/tickets/${id}/checkin`, { cookie, body: {} })).json()) as any;
+    expect(first).toMatchObject({ status: "ok", ticket: { usedBy: "Puerta 2" } });
+    const second = (await (await call(`/api/admin/tickets/${id}/checkin`, { cookie, body: {} })).json()) as any;
+    expect(second.status).toBe("used");
+    const scan = (await (await call("/api/scan", { cookie, body: { fiesta: "reyes-2027", token: data.tickets[0].token } })).json()) as any;
+    expect(scan.status).toBe("used");
+    expect((await call("/api/admin/tickets/aaaaaaaaaaaaaaaaaaaaaa/checkin", { cookie, body: {} })).status).toBe(404);
+  });
+
   it("requires a staff session to scan", async () => {
     const res = await call("/api/scan", { body: { fiesta: "reyes-2027", token: "VH1.x.y" } });
     expect(res.status).toBe(401);

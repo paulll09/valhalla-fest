@@ -1,0 +1,652 @@
+---
+import Layout from "../layouts/Layout.astro";
+import LoginForm from "../components/staff/LoginForm.astro";
+import { fiestas } from "../data/fiestas";
+import { dayMonth } from "../lib/dates";
+
+// Static fiesta details used on the ticket image; sales come from the API.
+const details = Object.fromEntries(
+  fiestas.map((f) => [f.slug, { name: f.name, dateLabel: dayMonth(f.startsAt), venue: f.venue }]),
+);
+---
+
+<Layout title="Panel · Valhalla Fest" noindex>
+  <LoginForm title="Panel" />
+
+  <main class="panel" id="panel" hidden data-details={JSON.stringify(details)}>
+    <header class="top">
+      <div>
+        <p class="muted">Hola, <strong id="staff"></strong></p>
+        <select id="fiesta" aria-label="Fiesta"></select>
+      </div>
+      <div class="top-actions">
+        <a class="chip" href="/puerta">Puerta</a>
+        <button class="chip" id="logout" type="button">Salir</button>
+      </div>
+    </header>
+
+    <section class="stats" aria-label="Resumen">
+      <div class="stat wide" id="capacity-card">
+        <span>Vendidas</span>
+        <strong><span id="s-issued">–</span><small> / <span id="s-capacity">–</span></small></strong>
+        <div class="bar"><i id="s-bar"></i></div>
+        <em id="s-available"></em>
+      </div>
+      <div class="stat">
+        <span>Ingresaron</span>
+        <strong id="s-used">–</strong>
+        <em id="s-pending"></em>
+      </div>
+      <div class="stat">
+        <span>Recaudado</span>
+        <strong id="s-revenue">–</strong>
+        <em id="s-voided"></em>
+      </div>
+      <div class="stat wide">
+        <span>Precio actual</span>
+        <strong id="s-price">–</strong>
+        <em id="s-stage"></em>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="new-title">
+      <h2 id="new-title">Nueva venta</h2>
+      <form id="issue" novalidate>
+        <label>
+          Nombre y apellido
+          <input id="buyer" autocomplete="off" autocapitalize="words" maxlength="60" placeholder="Ej: Juan Pérez" />
+        </label>
+        <div class="row">
+          <span>Cantidad</span>
+          <div class="stepper">
+            <button type="button" data-step="-1" aria-label="Menos">−</button>
+            <output id="qty">1</output>
+            <button type="button" data-step="1" aria-label="Más">+</button>
+          </div>
+        </div>
+        <p class="muted" id="issue-total"></p>
+        <p class="error" id="issue-error" hidden></p>
+        <button class="btn" type="submit" id="issue-btn">Generar entradas</button>
+      </form>
+
+      <div class="result" id="result" hidden>
+        <p class="ok" id="result-title"></p>
+        <p class="warn" id="result-warn" hidden></p>
+        <div class="previews" id="previews"></div>
+        <button class="btn" type="button" id="share">Enviar por WhatsApp</button>
+        <button class="btn btn-outline" type="button" id="new-sale">Nueva venta</button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="list-title">
+      <h2 id="list-title">Entradas</h2>
+      <input id="search" type="search" placeholder="Buscar por nombre o vendedor" autocomplete="off" />
+      <div class="filters" role="group" aria-label="Filtrar">
+        <button type="button" class="chip is-on" data-status="all">Todas</button>
+        <button type="button" class="chip" data-status="used">Ingresaron</button>
+        <button type="button" class="chip" data-status="pending">Faltan</button>
+        <button type="button" class="chip" data-status="void">Anuladas</button>
+      </div>
+      <p class="muted" id="list-info"></p>
+      <ul class="list" id="list"></ul>
+    </section>
+  </main>
+</Layout>
+
+<script>
+  import { formatPrice, orderTotal } from "../lib/pricing";
+  import { cleanBuyerName, MAX_TICKETS_PER_ORDER } from "../lib/tickets/order";
+  import {
+    api,
+    ApiError,
+    currentStaff,
+    formatDateTime,
+    formatTime,
+    loginFlow,
+    logout,
+    type FiestaStats,
+    type Ticket,
+  } from "../scripts/staff-api";
+  import { canvasToFile, drawTicket, shareOrDownload, ticketFileName } from "../scripts/ticket-image";
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const panel = $("panel");
+  const details = JSON.parse(panel.dataset.details!) as Record<string, { name: string; dateLabel: string; venue: string }>;
+  const fiestaSelect = $<HTMLSelectElement>("fiesta");
+
+  let stats: FiestaStats[] = [];
+  let quantity = 1;
+  let status = "all";
+  let pendingFiles: File[] = [];
+  let pendingText = "";
+
+  const selected = () => stats.find((f) => f.slug === fiestaSelect.value);
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // ---- Stats ----
+  async function loadStats() {
+    const data = await api<{ fiestas: FiestaStats[] }>("/api/admin/fiestas");
+    stats = data.fiestas;
+    if (fiestaSelect.options.length === 0) {
+      const saved = localStorage.getItem("vh-fiesta");
+      const upcoming = stats.find((f) => new Date(f.startsAt).getTime() > Date.now() - 12 * 3600_000);
+      for (const f of stats) fiestaSelect.append(new Option(`${f.name} · ${details[f.slug]?.dateLabel ?? ""}`, f.slug));
+      fiestaSelect.value = stats.some((f) => f.slug === saved) ? saved! : (upcoming ?? stats[0])?.slug ?? "";
+    }
+    renderStats();
+  }
+
+  function renderStats() {
+    const f = selected();
+    if (!f) return;
+    $("s-issued").textContent = String(f.issued);
+    $("s-capacity").textContent = String(f.capacity);
+    $("s-bar").style.width = `${Math.min((f.issued / Math.max(f.capacity, 1)) * 100, 100)}%`;
+    $("capacity-card").classList.toggle("is-over", f.overCapacity);
+    $("s-available").textContent = f.overCapacity
+      ? `⚠ Cupo superado por ${f.issued - f.capacity}`
+      : `Quedan ${f.available} disponibles`;
+    $("s-used").textContent = String(f.used);
+    $("s-pending").textContent = `Faltan ${f.issued - f.used}`;
+    $("s-revenue").textContent = formatPrice(f.revenue);
+    $("s-voided").textContent = f.voided ? `${f.voided} anuladas` : "";
+    $("s-price").textContent = formatPrice(f.price);
+    $("s-stage").textContent =
+      f.stage +
+      (f.nextStage
+        ? ` · ${f.remainingInStage !== null ? `${f.remainingInStage} más y` : "después"} pasa a ${formatPrice(f.nextStage.price)}`
+        : "");
+    renderIssueTotal();
+  }
+
+  // ---- Issue ----
+  function renderIssueTotal() {
+    const f = selected();
+    $("qty").textContent = String(quantity);
+    if (f) $("issue-total").textContent = `${f.stage}: ${formatPrice(f.price)} c/u · Total ${formatPrice(orderTotal(quantity, f.price))}`;
+  }
+
+  document.querySelectorAll<HTMLButtonElement>("#issue [data-step]").forEach((b) =>
+    b.addEventListener("click", () => {
+      quantity = Math.min(Math.max(quantity + Number(b.dataset.step), 1), MAX_TICKETS_PER_ORDER);
+      renderIssueTotal();
+    }),
+  );
+
+  async function prepareFiles(tickets: Ticket[]): Promise<File[]> {
+    const info = details[tickets[0].fiesta];
+    const previews = $("previews");
+    previews.replaceChildren();
+    const files: File[] = [];
+    for (const t of tickets) {
+      const canvas = await drawTicket({
+        token: t.token!,
+        buyer: t.buyer,
+        seq: t.seq,
+        of: t.of,
+        fiestaName: info?.name ?? t.fiesta,
+        dateLabel: info?.dateLabel ?? "",
+        venue: info?.venue ?? "",
+      });
+      previews.append(canvas);
+      files.push(await canvasToFile(canvas, ticketFileName(t.fiesta, t.buyer, t.seq, t.of)));
+    }
+    return files;
+  }
+
+  function messageFor(tickets: Ticket[]) {
+    const info = details[tickets[0].fiesta];
+    return `¡Listo ${tickets[0].buyer.split(" ")[0]}! ${tickets.length > 1 ? `Tus ${tickets.length} entradas` : "Tu entrada"} para Valhalla ${info?.name ?? ""}. Mostrá el QR en la puerta (cada uno sirve para un solo ingreso).`;
+  }
+
+  async function showTickets(tickets: Ticket[], title: string, warning?: string) {
+    $("issue").hidden = true;
+    $("result").hidden = false;
+    $("result-title").textContent = title;
+    $("result-warn").hidden = !warning;
+    $("result-warn").textContent = warning ?? "";
+    pendingText = messageFor(tickets);
+    pendingFiles = await prepareFiles(tickets);
+    $("result").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  $("issue").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const error = $("issue-error");
+    const buyer = cleanBuyerName($<HTMLInputElement>("buyer").value);
+    if (!buyer) {
+      error.textContent = "Escribí nombre y apellido.";
+      error.hidden = false;
+      return;
+    }
+    const button = $<HTMLButtonElement>("issue-btn");
+    button.disabled = true;
+    error.hidden = true;
+    try {
+      const data = await api<{
+        order: { total: number; stage: string };
+        tickets: Ticket[];
+        capacity: { capacity: number; issued: number; overCapacity: boolean };
+      }>("/api/admin/orders", { fiesta: fiestaSelect.value, buyer, quantity });
+      const warning = data.capacity.overCapacity
+        ? `Atención: ya hay ${data.capacity.issued} vendidas y el cupo es ${data.capacity.capacity}.`
+        : undefined;
+      await showTickets(
+        data.tickets,
+        `${data.tickets.length} ${data.tickets.length > 1 ? "entradas" : "entrada"} para ${buyer} · ${formatPrice(data.order.total)} (${data.order.stage})`,
+        warning,
+      );
+      void refresh();
+    } catch (e) {
+      error.textContent = e instanceof Error ? e.message : "Error";
+      error.hidden = false;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("share").addEventListener("click", async () => {
+    const result = await shareOrDownload(pendingFiles, pendingText);
+    if (result === "downloaded") $("result-title").textContent = "Entradas descargadas. Mandalas por WhatsApp.";
+  });
+
+  $("new-sale").addEventListener("click", () => {
+    $<HTMLInputElement>("buyer").value = "";
+    quantity = 1;
+    renderIssueTotal();
+    $("result").hidden = true;
+    $("issue").hidden = false;
+    $("buyer").focus();
+  });
+
+  // ---- List ----
+  let searchTimer: number | undefined;
+  $("search").addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(loadList, 250);
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-status]").forEach((b) =>
+    b.addEventListener("click", () => {
+      status = b.dataset.status!;
+      document.querySelectorAll("[data-status]").forEach((x) => x.classList.toggle("is-on", x === b));
+      void loadList();
+    }),
+  );
+
+  function ticketState(t: Ticket): [string, string] {
+    if (t.voidedAt) return ["void", `Anulada por ${t.voidedBy} · ${formatDateTime(t.voidedAt)}`];
+    if (t.usedAt) return ["used", `Ingresó ${formatTime(t.usedAt)} · ${t.usedBy}`];
+    return ["pending", "No ingresó"];
+  }
+
+  function confirmButton(label: string, confirmLabel: string, action: () => Promise<void>) {
+    const button = el("button", "chip", label);
+    button.type = "button";
+    let armed = false;
+    button.addEventListener("click", async () => {
+      if (!armed) {
+        armed = true;
+        button.textContent = confirmLabel;
+        button.classList.add("is-danger");
+        setTimeout(() => {
+          armed = false;
+          button.textContent = label;
+          button.classList.remove("is-danger");
+        }, 3000);
+        return;
+      }
+      button.disabled = true;
+      try {
+        await action();
+      } catch (e) {
+        alertInline(e);
+      }
+      await refresh();
+    });
+    return button;
+  }
+
+  function alertInline(e: unknown) {
+    $("list-info").textContent = e instanceof Error ? e.message : "Error";
+  }
+
+  function renderRow(t: Ticket) {
+    const [state, label] = ticketState(t);
+    const li = el("li", `item is-${state}`);
+    const main = el("div", "item-main");
+    main.append(el("strong", undefined, t.of > 1 ? `${t.buyer} (${t.seq}/${t.of})` : t.buyer));
+    main.append(el("span", "state", label));
+    main.append(el("small", "muted", `Vendió ${t.issuedBy} · ${formatDateTime(t.issuedAt)}${t.price === 0 ? " · gratis 4x3" : ""}`));
+    li.append(main);
+
+    const actions = el("div", "item-actions");
+    const resend = el("button", "chip", "Reenviar");
+    resend.type = "button";
+    resend.addEventListener("click", async () => {
+      try {
+        const { tickets } = await api<{ tickets: Ticket[] }>(`/api/admin/orders/${t.orderId}`);
+        const valid = tickets.filter((x) => !x.voidedAt);
+        if (valid.length) await showTickets(valid, `Entradas de ${t.buyer}`);
+      } catch (e) {
+        alertInline(e);
+      }
+    });
+    if (!t.voidedAt) actions.append(resend);
+    if (!t.voidedAt && !t.usedAt) {
+      actions.append(
+        confirmButton("Ingreso", "¿Confirmar?", async () => {
+          await api(`/api/admin/tickets/${t.id}/checkin`, {});
+        }),
+        confirmButton("Anular", "¿Anular?", async () => {
+          await api(`/api/admin/tickets/${t.id}/void`, {});
+        }),
+      );
+    }
+    li.append(actions);
+    return li;
+  }
+
+  async function loadList() {
+    const q = $<HTMLInputElement>("search").value.trim();
+    const params = new URLSearchParams({ fiesta: fiestaSelect.value, status });
+    if (q) params.set("q", q);
+    try {
+      const { tickets } = await api<{ tickets: Ticket[] }>(`/api/admin/tickets?${params}`);
+      $("list").replaceChildren(...tickets.map(renderRow));
+      $("list-info").textContent =
+        tickets.length === 0 ? "No hay entradas." : tickets.length >= 300 ? "Mostrando las últimas 300. Buscá por nombre." : `${tickets.length} entradas`;
+    } catch (e) {
+      alertInline(e);
+    }
+  }
+
+  async function refresh() {
+    try {
+      await loadStats();
+      await loadList();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) location.reload();
+    }
+  }
+
+  fiestaSelect.addEventListener("change", () => {
+    localStorage.setItem("vh-fiesta", fiestaSelect.value);
+    renderStats();
+    void loadList();
+  });
+  $("logout").addEventListener("click", () => void logout());
+
+  // ---- Start ----
+  function start(name: string) {
+    document.querySelector<HTMLFormElement>("[data-login]")!.hidden = true;
+    panel.hidden = false;
+    $("staff").textContent = name;
+    void refresh();
+    // Keep numbers fresh while the panel is open (cheap: 2 queries every 20 s).
+    setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 20_000);
+  }
+
+  const loginForm = document.querySelector<HTMLFormElement>("[data-login]")!;
+  currentStaff()
+    .then((name) => {
+      if (name) start(name);
+      else {
+        loginForm.hidden = false;
+        loginFlow(loginForm, start);
+      }
+    })
+    .catch(() => {
+      loginForm.hidden = false;
+      loginFlow(loginForm, start);
+    });
+</script>
+
+<style>
+  .panel {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 1.2rem 1rem 4rem;
+    display: grid;
+    gap: 1rem;
+  }
+  .panel[hidden] {
+    display: none;
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+  .top-actions {
+    display: flex;
+    gap: 0.5rem;
+  }
+  select,
+  input {
+    font: inherit;
+    font-size: 1.05rem;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    padding: 0.75rem 1rem;
+    width: 100%;
+  }
+  select {
+    margin-top: 0.4rem;
+    font-weight: 800;
+    font-style: italic;
+  }
+  :global(.muted) {
+    color: var(--color-muted);
+  }
+  .error {
+    color: #ff8a8a;
+  }
+  .warn {
+    color: #ffd27a;
+  }
+  .ok {
+    font-weight: 800;
+  }
+  :global(.chip) {
+    font: inherit;
+    font-size: 0.9rem;
+    color: var(--color-text);
+    background: transparent;
+    border: 1px solid #ffffff3d;
+    border-radius: var(--radius-pill);
+    padding: 0.45rem 0.9rem;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  :global(.chip.is-on) {
+    background: var(--color-text);
+    color: var(--color-bg);
+  }
+  :global(.chip.is-danger) {
+    background: #c62828;
+    border-color: #c62828;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+  }
+  .stat {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 20px;
+    padding: 0.9rem 1rem;
+    display: grid;
+    gap: 0.2rem;
+  }
+  .stat.wide {
+    grid-column: 1 / -1;
+  }
+  .stat > span {
+    color: var(--color-muted);
+    font-size: 0.85rem;
+  }
+  .stat strong {
+    font-size: 1.9rem;
+    font-style: italic;
+    font-weight: 900;
+  }
+  .stat small {
+    font-size: 1.1rem;
+    color: var(--color-muted);
+  }
+  .stat em {
+    font-style: normal;
+    color: var(--color-muted);
+    font-size: 0.9rem;
+  }
+  .bar {
+    height: 8px;
+    background: #ffffff1f;
+    border-radius: 99px;
+    overflow: hidden;
+    margin: 0.3rem 0;
+  }
+  .bar i {
+    display: block;
+    height: 100%;
+    background: var(--color-text);
+    transition: width 0.4s ease;
+  }
+  .is-over {
+    border-color: #ffd27a;
+  }
+  .is-over .bar i {
+    background: #ffd27a;
+  }
+  .is-over em {
+    color: #ffd27a;
+  }
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 24px;
+    padding: 1.1rem;
+    display: grid;
+    gap: 0.8rem;
+  }
+  h2 {
+    font-size: 1.5rem;
+  }
+  form {
+    display: grid;
+    gap: 0.8rem;
+  }
+  form[hidden],
+  .result[hidden] {
+    display: none;
+  }
+  label {
+    display: grid;
+    gap: 0.4rem;
+    font-weight: 500;
+  }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 500;
+  }
+  .stepper {
+    display: grid;
+    grid-template-columns: 2.8rem 3rem 2.8rem;
+    align-items: center;
+    text-align: center;
+  }
+  .stepper button {
+    height: 2.8rem;
+    border-radius: 50%;
+    border: 0;
+    background: var(--color-text);
+    color: var(--color-bg);
+    font-size: 1.4rem;
+    cursor: pointer;
+  }
+  .stepper output {
+    font-size: 1.4rem;
+    font-weight: 900;
+    font-style: italic;
+  }
+  .btn {
+    border: 0;
+    cursor: pointer;
+    font-size: 1rem;
+    width: 100%;
+  }
+  .btn:disabled {
+    opacity: 0.6;
+  }
+  .result {
+    display: grid;
+    gap: 0.8rem;
+    scroll-margin-top: 1rem;
+  }
+  .previews {
+    display: flex;
+    gap: 0.6rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+  .previews :global(canvas) {
+    width: 62%;
+    flex: none;
+    height: auto;
+    border-radius: 14px;
+    scroll-snap-align: start;
+  }
+  .filters {
+    display: flex;
+    gap: 0.4rem;
+    overflow-x: auto;
+  }
+  .list {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .list :global(.item) {
+    display: grid;
+    gap: 0.6rem;
+    padding: 0.8rem 0.9rem;
+    border-radius: 16px;
+    background: var(--color-bg);
+    border-left: 4px solid #555;
+  }
+  .list :global(.item.is-used) {
+    border-left-color: #2e7d32;
+  }
+  .list :global(.item.is-void) {
+    border-left-color: #c62828;
+    opacity: 0.65;
+  }
+  .list :global(.item-main) {
+    display: grid;
+    gap: 0.15rem;
+  }
+  .list :global(.state) {
+    font-size: 0.95rem;
+  }
+  .list :global(.item-actions) {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+</style>

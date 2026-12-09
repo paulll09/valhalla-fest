@@ -1,0 +1,345 @@
+---
+import Layout from "../layouts/Layout.astro";
+import LoginForm from "../components/staff/LoginForm.astro";
+---
+
+<Layout title="Puerta · Valhalla Fest" noindex>
+  <LoginForm title="Puerta" />
+
+  <main class="door" id="door" hidden>
+    <header class="bar">
+      <select id="fiesta" aria-label="Fiesta"></select>
+      <div class="count" aria-live="polite">
+        <strong id="used">0</strong><span> / <span id="issued">0</span></span>
+        <small>ingresaron</small>
+      </div>
+    </header>
+
+    <div class="camera">
+      <video id="video" muted playsinline></video>
+      <div class="hint" id="hint">
+        <button class="btn" id="start" type="button">Activar cámara</button>
+        <p class="muted" id="camera-error"></p>
+      </div>
+    </div>
+
+    <footer class="foot">
+      <span class="muted">Escaneando como <strong id="staff"></strong></span>
+      <a class="chip" href="/admin">Panel</a>
+    </footer>
+
+    <div class="verdict" id="verdict" hidden role="alert">
+      <p class="icon" id="v-icon"></p>
+      <p class="title" id="v-title"></p>
+      <p class="name" id="v-name"></p>
+      <p class="detail" id="v-detail"></p>
+      <p class="tap">Tocá para seguir</p>
+    </div>
+  </main>
+</Layout>
+
+<script>
+  import QrScanner from "qr-scanner";
+  import { api, ApiError, currentStaff, formatTime, loginFlow, type FiestaStats, type Ticket } from "../scripts/staff-api";
+  import { looksLikeTicket } from "../lib/tickets/token";
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const fiestaSelect = $<HTMLSelectElement>("fiesta");
+  const verdict = $("verdict");
+
+  type ScanResponse = {
+    status: "ok" | "used" | "void" | "wrong_fiesta" | "unknown" | "invalid";
+    ticket: Ticket | null;
+    fiestaName: string | null;
+    counts: { used: number; issued: number };
+  };
+
+  let scanner: QrScanner | undefined;
+  let busy = false;
+  let lastToken = "";
+  let lastAt = 0;
+  let hideTimer: number | undefined;
+
+  function setCounts(used: number, issued: number) {
+    $("used").textContent = String(used);
+    $("issued").textContent = String(issued);
+  }
+
+  async function loadFiestas() {
+    const { fiestas } = await api<{ fiestas: FiestaStats[] }>("/api/admin/fiestas");
+    if (fiestaSelect.options.length === 0) {
+      for (const f of fiestas) fiestaSelect.append(new Option(f.name, f.slug));
+      const saved = localStorage.getItem("vh-fiesta");
+      const upcoming = fiestas.find((f) => new Date(f.startsAt).getTime() > Date.now() - 12 * 3600_000);
+      fiestaSelect.value = fiestas.some((f) => f.slug === saved) ? saved! : (upcoming ?? fiestas[0])?.slug ?? "";
+    }
+    const current = fiestas.find((f) => f.slug === fiestaSelect.value);
+    if (current) setCounts(current.used, current.issued);
+  }
+
+  fiestaSelect.addEventListener("change", () => {
+    localStorage.setItem("vh-fiesta", fiestaSelect.value);
+    void loadFiestas();
+  });
+
+  function show(kind: "ok" | "bad" | "warn", icon: string, title: string, name = "", detail = "") {
+    verdict.className = `verdict is-${kind}`;
+    $("v-icon").textContent = icon;
+    $("v-title").textContent = title;
+    $("v-name").textContent = name;
+    $("v-detail").textContent = detail;
+    verdict.hidden = false;
+    navigator.vibrate?.(kind === "ok" ? 120 : [80, 60, 80, 60, 200]);
+    clearTimeout(hideTimer);
+    // Valid entries clear themselves so the line keeps moving; rejections wait for a tap.
+    if (kind === "ok") hideTimer = window.setTimeout(hide, 1800);
+  }
+
+  function hide() {
+    verdict.hidden = true;
+    busy = false;
+  }
+  verdict.addEventListener("click", hide);
+
+  function label(t: Ticket) {
+    return t.of > 1 ? `${t.buyer} (${t.seq}/${t.of})` : t.buyer;
+  }
+
+  async function onScan(data: string) {
+    if (busy || !verdict.hidden) return;
+    // The camera reads the same code many times per second: ignore repeats for 4 s.
+    if (data === lastToken && Date.now() - lastAt < 4000) return;
+    lastToken = data;
+    lastAt = Date.now();
+    if (!looksLikeTicket(data)) {
+      busy = true;
+      show("bad", "✕", "No es una entrada", "", "Este QR no es de Valhalla.");
+      return;
+    }
+    busy = true;
+    try {
+      const res = await api<ScanResponse>("/api/scan", { fiesta: fiestaSelect.value, token: data });
+      setCounts(res.counts?.used ?? 0, res.counts?.issued ?? 0);
+      const t = res.ticket;
+      switch (res.status) {
+        case "ok":
+          show("ok", "✓", "Adelante", t ? label(t) : "");
+          break;
+        case "used":
+          show("bad", "✕", "Ya ingresó", t ? label(t) : "", t?.usedAt ? `A las ${formatTime(t.usedAt)} · escaneó ${t.usedBy}` : "");
+          break;
+        case "void":
+          show("bad", "✕", "Entrada anulada", t ? label(t) : "", t?.voidedBy ? `Anulada por ${t.voidedBy}` : "");
+          break;
+        case "wrong_fiesta":
+          show("warn", "!", "Es de otra fiesta", t ? label(t) : "", res.fiestaName ? `Entrada para ${res.fiestaName}` : "");
+          break;
+        default:
+          show("bad", "✕", "Entrada falsa", "", "El QR no es válido. Pedí el DNI y buscalo en el panel.");
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        location.reload();
+        return;
+      }
+      // Network failure: allow the same code to be retried right away.
+      lastToken = "";
+      show("warn", "!", "Sin conexión", "", e instanceof Error ? e.message : "");
+    }
+  }
+
+  async function startCamera() {
+    const video = $<HTMLVideoElement>("video");
+    $("camera-error").textContent = "";
+    try {
+      scanner ??= new QrScanner(video, (result) => void onScan(result.data), {
+        preferredCamera: "environment",
+        maxScansPerSecond: 8,
+        highlightScanRegion: true,
+        returnDetailedScanResult: true,
+      });
+      await scanner.start();
+      $("hint").hidden = true;
+    } catch (e) {
+      $("camera-error").textContent =
+        "No se pudo abrir la cámara. Dale permiso en el navegador (Ajustes > Safari > Cámara en iPhone).";
+      console.error(e);
+    }
+  }
+  $("start").addEventListener("click", () => void startCamera());
+
+  // Free the camera when the screen turns off; resume when it comes back.
+  document.addEventListener("visibilitychange", () => {
+    if (!scanner) return;
+    if (document.hidden) scanner.stop();
+    else void scanner.start();
+  });
+
+  function begin(name: string) {
+    document.querySelector<HTMLFormElement>("[data-login]")!.hidden = true;
+    $("door").hidden = false;
+    $("staff").textContent = name;
+    void loadFiestas();
+    setInterval(() => {
+      if (!document.hidden && verdict.hidden) void loadFiestas().catch(() => {});
+    }, 30_000);
+    void startCamera();
+  }
+
+  const loginForm = document.querySelector<HTMLFormElement>("[data-login]")!;
+  currentStaff()
+    .then((name) => {
+      if (name) begin(name);
+      else {
+        loginForm.hidden = false;
+        loginFlow(loginForm, begin);
+      }
+    })
+    .catch(() => {
+      loginForm.hidden = false;
+      loginFlow(loginForm, begin);
+    });
+</script>
+
+<style>
+  .door {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    background: #000;
+  }
+  .door[hidden] {
+    display: none;
+  }
+  .bar,
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.8rem;
+    padding: 0.8rem 1rem;
+    background: var(--color-bg);
+  }
+  .foot {
+    padding-bottom: max(0.8rem, env(safe-area-inset-bottom));
+  }
+  select {
+    font: inherit;
+    font-weight: 800;
+    font-style: italic;
+    font-size: 1.05rem;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    padding: 0.6rem 0.8rem;
+    min-width: 0;
+    flex: 1;
+  }
+  .count {
+    text-align: right;
+    line-height: 1;
+  }
+  .count strong {
+    font-size: 1.8rem;
+    font-style: italic;
+    font-weight: 900;
+  }
+  .count small {
+    display: block;
+    color: var(--color-muted);
+  }
+  .camera {
+    position: relative;
+    overflow: hidden;
+  }
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .hint {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    gap: 1rem;
+    padding: 2rem;
+    text-align: center;
+    background: var(--color-bg);
+  }
+  .hint[hidden] {
+    display: none;
+  }
+  .btn {
+    border: 0;
+    cursor: pointer;
+  }
+  .muted {
+    color: var(--color-muted);
+  }
+  .chip {
+    color: var(--color-text);
+    border: 1px solid #ffffff3d;
+    border-radius: var(--radius-pill);
+    padding: 0.45rem 0.9rem;
+    text-decoration: none;
+  }
+  .verdict {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    place-content: center;
+    gap: 0.6rem;
+    padding: 2rem;
+    text-align: center;
+    color: #fff;
+    animation: pop 0.18s ease-out;
+  }
+  .verdict[hidden] {
+    display: none;
+  }
+  .verdict.is-ok {
+    background: #1b7a34;
+  }
+  .verdict.is-bad {
+    background: #b3261e;
+  }
+  .verdict.is-warn {
+    background: #a86400;
+  }
+  .icon {
+    font-size: 7rem;
+    line-height: 1;
+    font-weight: 900;
+  }
+  .title {
+    font-size: 2.6rem;
+    font-weight: 900;
+    font-style: italic;
+    text-transform: uppercase;
+    line-height: 1;
+  }
+  .name {
+    font-size: 2rem;
+    font-weight: 800;
+  }
+  .detail {
+    font-size: 1.15rem;
+  }
+  .tap {
+    margin-top: 2rem;
+    opacity: 0.8;
+  }
+  .is-ok .tap {
+    display: none;
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(1.04);
+    }
+  }
+</style>

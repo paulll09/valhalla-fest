@@ -267,6 +267,19 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
     },
   ],
 
+  // Manual check-in from the list: for a broken screen or an unreadable QR (staff checks the ID).
+  [
+    "POST",
+    /^\/api\/admin\/tickets\/([A-Za-z0-9_-]{16,32})\/checkin$/,
+    async ({ request, env, repo, params }) => {
+      const session = await requireSession(request, env);
+      const ticket = await repo.getTicket(params[0]);
+      if (!ticket) throw new HttpError(404, "Entrada no encontrada");
+      const result = await repo.scan(ticket.id, ticket.fiesta, session.name, Date.now());
+      return json({ status: result.status, ticket: "ticket" in result ? publicTicket(result.ticket) : null });
+    },
+  ],
+
   [
     "POST",
     /^\/api\/scan$/,

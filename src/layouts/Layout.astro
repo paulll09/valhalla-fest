@@ -6,9 +6,11 @@ import { site } from "../data/site";
 interface Props {
   title: string;
   description?: string;
+  /** Staff-only pages: keep them out of search engines. */
+  noindex?: boolean;
 }
 
-const { title, description = "Valhalla Fest: las próximas fiestas en Las Lomitas, Formosa. Entradas, fechas y galería." } = Astro.props;
+const { title, noindex = false, description = "Valhalla Fest: las próximas fiestas en Las Lomitas, Formosa. Entradas, fechas y galería." } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImage = new URL("/og.jpg", Astro.site);
 ---
@@ -20,6 +22,7 @@ const ogImage = new URL("/og.jpg", Astro.site);
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
     <meta name="description" content={description} />
     <meta name="theme-color" content="#0a0a0a" />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/png" href="/favicon-32.png" sizes="32x32" />
     <link rel="icon" type="image/png" href="/icon-192.png" sizes="192x192" />
