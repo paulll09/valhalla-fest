@@ -11,7 +11,7 @@ const { fiestas, teasers } = Astro.props;
 const total = fiestas.length + teasers.length;
 ---
 
-<section class="fechas" id="fechas" aria-labelledby="fechas-title">
+<section class="fechas snap" id="fechas" aria-labelledby="fechas-title">
   <header data-reveal>
     <h2 id="fechas-title">Próximas fechas</h2>
     <p>Conseguí tus entradas para todas las fechas de Valhalla.</p>
@@ -67,14 +67,17 @@ const total = fiestas.length + teasers.length;
 
 <style>
   .fechas {
-    --slide: min(78vw, 340px);
-    padding: 3rem 0 0;
-    scroll-margin-top: 1rem;
+    /* Flyer width limited by screen width and by height so the whole section fits one screen. */
+    --slide: min(78vw, 340px, calc((100svh - 19rem) * 0.5635));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 4.5rem 0 1.5rem;
   }
   header {
     text-align: center;
     padding: 0 1.5rem;
-    margin-bottom: 2rem;
+    margin-bottom: 1.5rem;
     display: grid;
     gap: 0.75rem;
   }

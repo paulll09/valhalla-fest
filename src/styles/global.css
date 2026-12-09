@@ -127,3 +127,13 @@ html.menu-open {
   font-size: 1rem;
   white-space: nowrap;
 }
+
+/* Full-screen sections: one swipe or wheel step moves to the next section. */
+html {
+  scroll-snap-type: y mandatory;
+}
+.snap {
+  min-height: 100svh;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}

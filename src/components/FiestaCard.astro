@@ -10,31 +10,26 @@ const { fiesta } = Astro.props;
 const date = dayMonth(fiesta.startsAt);
 const lowStock = isLowStock(fiesta.capacity, fiesta.sold, fiesta.lowStockThreshold);
 const image = fiesta.flyer ?? fiesta.poster;
-const href = `/fiestas/${fiesta.slug}`;
 ---
 
-<article class="fiesta">
-  <a class="flyer" href={href} aria-label={`${fiesta.name}, ${date}`}>
-    {
-      image ? (
-        <img src={image} alt="" width="720" height="1280" loading="lazy" decoding="async" />
-      ) : (
-        <div class="placeholder">
-          <img src="/brand/logo-white.svg" alt="" width="620" height="151" />
-        </div>
-      )
-    }
-    <span class="pill">{date}</span>
+<a class="flyer" href={`/fiestas/${fiesta.slug}`} aria-label={`${fiesta.name}, ${date}: comprar entradas`}>
+  {
+    image ? (
+      <img src={image} alt="" width="720" height="1280" loading="lazy" decoding="async" />
+    ) : (
+      <div class="placeholder">
+        <img src="/brand/logo-white.svg" alt="" width="620" height="151" />
+      </div>
+    )
+  }
+  <span class="pill">{date}</span>
+  <div class="bottom">
     {lowStock && <span class="tag">Quedan pocas</span>}
-  </a>
-  <a class="btn" href={href}>Comprar entradas</a>
-</article>
+    <span class="cta">Comprar entradas</span>
+  </div>
+</a>
 
 <style>
-  .fiesta {
-    display: grid;
-    gap: 0.9rem;
-  }
   .flyer {
     position: relative;
     display: block;
@@ -60,19 +55,39 @@ const href = `/fiestas/${fiesta.slug}`;
     width: 60%;
     opacity: 0.8;
   }
-  .tag {
+  .bottom {
     position: absolute;
-    bottom: 1rem;
-    left: 50%;
-    translate: -50% 0;
-    background: var(--color-text);
-    color: var(--color-bg);
+    left: 0.9rem;
+    right: 0.9rem;
+    bottom: 0.9rem;
+    display: grid;
+    justify-items: center;
+    gap: 0.5rem;
+  }
+  .tag {
+    background: rgb(10 10 10 / 0.75);
+    border: 1px solid var(--color-text);
     border-radius: var(--radius-pill);
-    padding: 0.3rem 0.9rem;
-    font-size: 0.75rem;
+    padding: 0.25rem 0.8rem;
+    font-size: 0.7rem;
     font-weight: 800;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    white-space: nowrap;
+  }
+  .cta {
+    width: 100%;
+    background: var(--color-text);
+    color: var(--color-bg);
+    border-radius: var(--radius-pill);
+    padding: 0.85rem 1rem;
+    text-align: center;
+    font-style: italic;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    transition: transform 0.15s ease;
+  }
+  .flyer:active .cta {
+    transform: scale(0.97);
   }
 </style>
