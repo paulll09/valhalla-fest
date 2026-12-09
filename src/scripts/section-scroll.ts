@@ -62,7 +62,10 @@ export function initSectionScroll(): void {
   /** Returns true to let Lenis scroll freely, false to swallow the input. */
   function handleInput(data: { deltaX: number; deltaY: number; event: WheelEvent | TouchEvent }) {
     const allow = decide(data);
-    if (!allow && data.event.cancelable) data.event.preventDefault();
+    // Only cancel movement (wheel / finger drag). Cancelling touchstart or touchend
+    // would stop the browser from turning a tap into a click.
+    const isMovement = data.event.type === "wheel" || data.event.type === "touchmove";
+    if (!allow && isMovement && data.event.cancelable) data.event.preventDefault();
     return allow;
   }
 
