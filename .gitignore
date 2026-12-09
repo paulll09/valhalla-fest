@@ -31,3 +31,7 @@ assets/videos/*.mov
 .atl/
 assets/galeria/*.zip
 assets/galeria/raw/
+
+# Internal notes and third-party reference screenshots: local only.
+odd/
+assets/capturas/
