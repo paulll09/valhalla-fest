@@ -2,7 +2,6 @@
 import Layout from "../layouts/Layout.astro";
 import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
-import Lightbox from "../components/Lightbox.astro";
 import { navidad } from "../data/gallery";
 ---
 
@@ -13,32 +12,26 @@ import { navidad } from "../data/gallery";
       <h1>Galería</h1>
       <p>{navidad.title} · {navidad.photos.length} fotos</p>
     </header>
-    <div class="grid">
+    <ol class="list">
       {
         navidad.photos.map((photo, i) => (
-          <button
-            class="tile"
-            type="button"
-            data-open-photo={photo.id}
-            data-skeleton
-            style={`aspect-ratio: ${photo.width} / ${photo.height}`}
-            aria-label={`Ampliar: ${photo.alt}`}
-          >
+          <li id={`foto-${photo.id}`} data-skeleton style={`aspect-ratio: ${photo.width} / ${photo.height}`}>
             <img
               src={photo.sm}
+              srcset={`${photo.sm} 900w, ${photo.lg} 1800w`}
+              sizes="(min-width: 760px) 720px, 100vw"
               alt={photo.alt}
               width={photo.width}
               height={photo.height}
-              loading={i < 4 ? "eager" : "lazy"}
+              loading={i < 2 ? "eager" : "lazy"}
               decoding="async"
             />
-          </button>
+          </li>
         ))
       }
-    </div>
+    </ol>
   </main>
   <Footer />
-  <Lightbox photos={navidad.photos} />
 </Layout>
 
 <script>
@@ -48,7 +41,7 @@ import { navidad } from "../data/gallery";
 
 <style>
   main {
-    max-width: 1200px;
+    max-width: 760px;
     margin: 0 auto;
     padding: 6rem 1rem 3rem;
   }
@@ -69,33 +62,20 @@ import { navidad } from "../data/gallery";
     text-transform: uppercase;
     font-size: 0.85rem;
   }
-  /* Masonry with CSS columns: keeps every photo's real proportions. */
-  .grid {
-    columns: 2;
-    column-gap: 8px;
-  }
-  @media (min-width: 700px) {
-    .grid {
-      columns: 3;
-    }
-  }
-  @media (min-width: 1100px) {
-    .grid {
-      columns: 4;
-    }
-  }
-  .tile {
-    display: block;
-    width: 100%;
-    margin: 0 0 8px;
+  /* Plain list: one photo per row, full width, real proportions. */
+  .list {
+    list-style: none;
+    margin: 0;
     padding: 0;
-    border: 0;
-    border-radius: 14px;
-    overflow: hidden;
-    cursor: zoom-in;
-    break-inside: avoid;
+    display: grid;
+    gap: 12px;
   }
-  .tile img {
+  li {
+    border-radius: 18px;
+    overflow: hidden;
+    scroll-margin-top: 5.5rem;
+  }
+  li img {
     width: 100%;
     height: 100%;
     object-fit: cover;
