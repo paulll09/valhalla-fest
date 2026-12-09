@@ -1,0 +1,55 @@
+---
+import type { Fiesta, Teaser } from "../lib/types";
+import FiestaCard from "./FiestaCard.astro";
+import TeaserCard from "./TeaserCard.astro";
+
+interface Props {
+  fiesta?: Fiesta;
+  teaser?: Teaser;
+}
+const { fiesta, teaser } = Astro.props;
+// An announcement ("se viene") is curated by the organizers, so it takes priority.
+const subtitle = teaser
+  ? "Se viene algo grande. Enterate primero."
+  : "Conseguí tu entrada para la próxima fiesta de Valhalla.";
+---
+
+<section class="next snap" id="fechas" aria-labelledby="fechas-title">
+  <header data-reveal>
+    <h2 id="fechas-title">Próxima fecha</h2>
+    <p>{subtitle}</p>
+  </header>
+  <div class="flyer" data-reveal style="--reveal-delay: 120ms">
+    {teaser ? <TeaserCard teaser={teaser} /> : fiesta && <FiestaCard fiesta={fiesta} />}
+  </div>
+</section>
+
+<style>
+  .next {
+    /* Flyer width limited by screen width and height so the section fits one screen. */
+    --flyer: min(82vw, 380px, calc((100svh - 15rem) * 0.5635));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 4.5rem 1.25rem 1.5rem;
+  }
+  header {
+    text-align: center;
+    margin-bottom: 1.5rem;
+    display: grid;
+    gap: 0.6rem;
+  }
+  h2 {
+    font-size: clamp(2rem, 8.4vw, 3.5rem);
+  }
+  header p {
+    color: #d4d4d4;
+    font-size: 1.05rem;
+    max-width: 30ch;
+    margin: 0 auto;
+  }
+  .flyer {
+    width: var(--flyer);
+  }
+</style>

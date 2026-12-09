@@ -20,6 +20,7 @@ const { headline, text } = Astro.props;
       aria-hidden="true"></video>
     <div class="shade"></div>
     <div class="content">
+      <img class="logo" src="/brand/logo-white.svg" alt="Valhalla Fest" width="620" height="151" />
       <h1>
         {
           headline.map((line, index) => (
@@ -86,9 +87,16 @@ const { headline, text } = Astro.props;
     display: grid;
     gap: 1.1rem;
   }
+  .logo {
+    width: min(100%, 560px);
+    height: auto;
+    margin-bottom: 0.5rem;
+    filter: drop-shadow(0 4px 24px rgb(0 0 0 / 0.45));
+    animation: logo-in 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
   h1 {
-    font-size: clamp(3.4rem, 17vw, 7.5rem);
-    line-height: 0.88;
+    font-size: clamp(2rem, 9vw, 4rem);
+    line-height: 0.92;
     letter-spacing: -0.01em;
   }
   .line {
@@ -99,21 +107,27 @@ const { headline, text } = Astro.props;
   .line > span {
     display: block;
     animation: line-up 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-    animation-delay: calc(var(--i) * 110ms + 150ms);
+    animation-delay: calc(var(--i) * 110ms + 450ms);
   }
   .text {
-    font-size: clamp(1rem, 4vw, 1.2rem);
+    font-size: clamp(0.95rem, 3.6vw, 1.1rem);
     line-height: 1.4;
     color: #e5e5e5;
     max-width: 34ch;
-    animation: fade-up 0.8s 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: fade-up 0.8s 0.85s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
   .btn {
     width: 100%;
     max-width: 480px;
     font-size: 1.05rem;
     padding: 1.1rem 1.5rem;
-    animation: fade-up 0.8s 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: fade-up 0.8s 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  @keyframes logo-in {
+    from {
+      opacity: 0;
+      transform: translateY(18px) scale(0.94) skewX(-6deg);
+    }
   }
   @keyframes line-up {
     from {
@@ -155,6 +169,7 @@ const { headline, text } = Astro.props;
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .logo,
     .line > span,
     .text,
     .btn {

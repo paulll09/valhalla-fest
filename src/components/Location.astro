@@ -10,14 +10,15 @@ const embed = `https://www.google.com/maps/embed?origin=mfe&pb=!1m3!2m1!1s${venu
     <strong>{venue.name}</strong>
     <span>{venue.town}, Formosa</span>
   </p>
-  <div class="map">
+  <a class="map" href={venue.mapsUrl} target="_blank" rel="noopener" aria-label={`Abrir ${venue.name} en Google Maps`}>
     <iframe
       src={embed}
       title={`Mapa: ${venue.name}`}
       loading="lazy"
       referrerpolicy="no-referrer-when-downgrade"
-      allowfullscreen></iframe>
-  </div>
+      tabindex="-1"
+      aria-hidden="true"></iframe>
+  </a>
   <a class="btn" href={venue.mapsUrl} target="_blank" rel="noopener">Abrir en Google Maps</a>
 </div>
 
@@ -47,6 +48,7 @@ const embed = `https://www.google.com/maps/embed?origin=mfe&pb=!1m3!2m1!1s${venu
     color: var(--color-muted);
   }
   .map {
+    display: block;
     border-radius: var(--radius-card);
     overflow: hidden;
     border: 1px solid var(--color-border);
@@ -54,6 +56,7 @@ const embed = `https://www.google.com/maps/embed?origin=mfe&pb=!1m3!2m1!1s${venu
     width: 100%;
   }
   iframe {
+    pointer-events: none;
     width: 100%;
     height: 100%;
     border: 0;

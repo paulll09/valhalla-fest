@@ -2,13 +2,13 @@
 import Layout from "../layouts/Layout.astro";
 import Header from "../components/Header.astro";
 import Hero from "../components/Hero.astro";
-import FechasCarousel from "../components/FechasCarousel.astro";
+import NextDate from "../components/NextDate.astro";
 import Location from "../components/Location.astro";
 import Footer from "../components/Footer.astro";
 import { upcomingFiestas } from "../data/fiestas";
 import { teasers } from "../data/teasers";
 
-const fiestas = upcomingFiestas();
+const [nextFiesta] = upcomingFiestas();
 ---
 
 <Layout title="Valhalla Fest">
@@ -19,7 +19,7 @@ const fiestas = upcomingFiestas();
       text="Las noches más esperadas de Las Lomitas: buena música, tu gente y una fiesta que se vive una sola vez."
     />
   </div>
-  <FechasCarousel fiestas={fiestas} teasers={teasers} />
+  <NextDate fiesta={nextFiesta} teaser={teasers[0]} />
   <section class="last snap">
     <Location />
     <Footer />
@@ -41,3 +41,8 @@ const fiestas = upcomingFiestas();
     justify-content: space-between;
   }
 </style>
+
+<script>
+  import { initSectionScroll } from "../scripts/section-scroll";
+  initSectionScroll();
+</script>
