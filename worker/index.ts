@@ -1,0 +1,322 @@
+// Cloudflare Worker: ticket API under /api/*. Everything else is the static Astro site,
+// served straight from assets (see `run_worker_first` in wrangler.jsonc).
+import { fiestas } from "../src/data/fiestas";
+import { currentStage, isLowStock, nextStage, orderTotal, remainingInStage } from "../src/lib/pricing";
+import { randomId, safeEqual } from "../src/lib/tickets/crypto";
+import { cleanBuyerName, isValidQuantity } from "../src/lib/tickets/order";
+import {
+  cleanStaffName,
+  createSession,
+  readCookie,
+  readSession,
+  SESSION_COOKIE,
+  SESSION_TTL_MS,
+  type Session,
+} from "../src/lib/tickets/session";
+import { readTicketToken, ticketToken } from "../src/lib/tickets/token";
+import type { Fiesta } from "../src/lib/types";
+import { createRepo, type Repo, type TicketRow } from "./repo";
+
+export interface Env {
+  DB: D1Database;
+  ASSETS: Fetcher;
+  /** Shared staff password (wrangler secret). */
+  ADMIN_PASSWORD: string;
+  /** 32+ random characters that sign QR codes and sessions (wrangler secret). */
+  TOKEN_SECRET: string;
+}
+
+const MAX_FAILURES = 10;
+const FAILURE_WINDOW_MS = 15 * 60 * 1000;
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...headers,
+    },
+  });
+}
+
+async function body(request: Request): Promise<Record<string, unknown>> {
+  // Requiring JSON forces a CORS preflight for cross-site requests (CSRF defence,
+  // on top of the SameSite=Strict cookie).
+  if (!request.headers.get("content-type")?.includes("application/json")) {
+    throw new HttpError(415, "Se esperaba JSON");
+  }
+  try {
+    const data = await request.json();
+    if (data && typeof data === "object" && !Array.isArray(data)) return data as Record<string, unknown>;
+  } catch {
+    // fall through
+  }
+  throw new HttpError(400, "JSON inválido");
+}
+
+function findFiesta(slug: unknown): Fiesta {
+  const fiesta = fiestas.find((f) => f.slug === slug);
+  if (!fiesta) throw new HttpError(404, "Fiesta no encontrada");
+  return fiesta;
+}
+
+function sessionCookie(value: string, maxAgeSeconds: number): string {
+  return `${SESSION_COOKIE}=${value}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAgeSeconds}`;
+}
+
+async function requireSession(request: Request, env: Env): Promise<Session> {
+  const session = await readSession(readCookie(request.headers.get("cookie"), SESSION_COOKIE), env.TOKEN_SECRET);
+  if (!session) throw new HttpError(401, "Iniciá sesión");
+  return session;
+}
+
+function publicTicket(row: TicketRow) {
+  return {
+    id: row.id,
+    orderId: row.order_id,
+    fiesta: row.fiesta,
+    buyer: row.buyer,
+    seq: row.seq,
+    of: row.of,
+    price: row.price,
+    issuedBy: row.issued_by,
+    issuedAt: row.issued_at,
+    usedAt: row.used_at,
+    usedBy: row.used_by,
+    voidedAt: row.voided_at,
+    voidedBy: row.voided_by,
+  };
+}
+
+async function withTokens(rows: TicketRow[], secret: string) {
+  return Promise.all(rows.map(async (row) => ({ ...publicTicket(row), token: await ticketToken(row.id, secret) })));
+}
+
+function pricing(fiesta: Fiesta, sold: number, now: Date) {
+  const stage = currentStage(fiesta.stages, sold, now);
+  const next = nextStage(fiesta.stages, sold, now);
+  return {
+    stage: stage.label,
+    price: stage.price,
+    nextStage: next ? { label: next.label, price: next.price } : null,
+    remainingInStage: remainingInStage(fiesta.stages, sold, now) ?? null,
+  };
+}
+
+async function fiestaSummary(fiesta: Fiesta, repo: Repo, now: Date) {
+  const counts = await repo.counts(fiesta.slug);
+  return {
+    slug: fiesta.slug,
+    name: fiesta.name,
+    startsAt: fiesta.startsAt,
+    capacity: fiesta.capacity,
+    ...counts,
+    available: fiesta.capacity - counts.issued,
+    overCapacity: counts.issued > fiesta.capacity,
+    ...pricing(fiesta, counts.issued, now),
+  };
+}
+
+type Handler = (ctx: { request: Request; env: Env; repo: Repo; url: URL; params: string[] }) => Promise<Response>;
+
+const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
+  // Public: live price for the purchase form (stage depends on tickets already sold).
+  [
+    "GET",
+    /^\/api\/precio\/([a-z0-9-]+)$/,
+    async ({ repo, params }) => {
+      const fiesta = findFiesta(params[0]);
+      const sold = await repo.soldCount(fiesta.slug);
+      return json(
+        { ...pricing(fiesta, sold, new Date()), lowStock: isLowStock(fiesta.capacity, sold, fiesta.lowStockThreshold) },
+        200,
+        { "cache-control": "public, max-age=60" },
+      );
+    },
+  ],
+
+  [
+    "POST",
+    /^\/api\/login$/,
+    async ({ request, env, repo }) => {
+      const ip = request.headers.get("cf-connecting-ip") ?? "local";
+      const now = Date.now();
+      if ((await repo.recentFailures(ip, now - FAILURE_WINDOW_MS)) >= MAX_FAILURES) {
+        throw new HttpError(429, "Demasiados intentos. Probá de nuevo en 15 minutos.");
+      }
+      const data = await body(request);
+      const name = cleanStaffName(data.name);
+      if (!name) throw new HttpError(400, "Escribí tu nombre (2 a 40 letras)");
+      if (typeof data.password !== "string" || !(await safeEqual(data.password, env.ADMIN_PASSWORD))) {
+        await repo.recordFailure(ip, now);
+        throw new HttpError(401, "Contraseña incorrecta");
+      }
+      await repo.clearFailures(ip);
+      const value = await createSession(name, env.TOKEN_SECRET, now);
+      return json({ name }, 200, { "set-cookie": sessionCookie(value, SESSION_TTL_MS / 1000) });
+    },
+  ],
+
+  ["POST", /^\/api\/logout$/, async () => json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) })],
+
+  [
+    "GET",
+    /^\/api\/me$/,
+    async ({ request, env }) => {
+      const session = await requireSession(request, env);
+      return json({ name: session.name });
+    },
+  ],
+
+  [
+    "GET",
+    /^\/api\/admin\/fiestas$/,
+    async ({ request, env, repo }) => {
+      await requireSession(request, env);
+      const now = new Date();
+      const list = await Promise.all(fiestas.map((f) => fiestaSummary(f, repo, now)));
+      return json({ fiestas: list.sort((a, b) => a.startsAt.localeCompare(b.startsAt)) });
+    },
+  ],
+
+  [
+    "GET",
+    /^\/api\/admin\/tickets$/,
+    async ({ request, env, repo, url }) => {
+      await requireSession(request, env);
+      const fiesta = findFiesta(url.searchParams.get("fiesta"));
+      const search = (url.searchParams.get("q") ?? "").trim().slice(0, 60);
+      const status = url.searchParams.get("status") ?? "all";
+      const rows = await repo.list(fiesta.slug, search, status, 300);
+      return json({ tickets: rows.map(publicTicket) });
+    },
+  ],
+
+  [
+    "POST",
+    /^\/api\/admin\/orders$/,
+    async ({ request, env, repo }) => {
+      const session = await requireSession(request, env);
+      const data = await body(request);
+      const fiesta = findFiesta(data.fiesta);
+      const buyer = cleanBuyerName(data.buyer);
+      if (!buyer) throw new HttpError(400, "Escribí nombre y apellido");
+      if (!isValidQuantity(data.quantity)) throw new HttpError(400, "La cantidad tiene que ser de 1 a 20");
+      const now = Date.now();
+      const sold = await repo.soldCount(fiesta.slug);
+      const stage = currentStage(fiesta.stages, sold, new Date(now));
+      const order = {
+        id: randomId(),
+        fiesta: fiesta.slug,
+        buyer,
+        quantity: data.quantity,
+        stage: stage.label,
+        unitPrice: stage.price,
+        total: orderTotal(data.quantity, stage.price),
+        issuedBy: session.name,
+        createdAt: now,
+        ticketIds: Array.from({ length: data.quantity }, () => randomId()),
+      };
+      await repo.createOrder(order);
+      const issued = sold + order.quantity;
+      return json(
+        {
+          order: { id: order.id, buyer, quantity: order.quantity, stage: order.stage, unitPrice: order.unitPrice, total: order.total },
+          tickets: await withTokens(await repo.orderTickets(order.id), env.TOKEN_SECRET),
+          // Capacity informs, never blocks.
+          capacity: { capacity: fiesta.capacity, issued, overCapacity: issued > fiesta.capacity },
+        },
+        201,
+      );
+    },
+  ],
+
+  [
+    "GET",
+    /^\/api\/admin\/orders\/([A-Za-z0-9_-]{16,32})$/,
+    async ({ request, env, repo, params }) => {
+      await requireSession(request, env);
+      const rows = await repo.orderTickets(params[0]);
+      if (rows.length === 0) throw new HttpError(404, "Compra no encontrada");
+      return json({ tickets: await withTokens(rows, env.TOKEN_SECRET) });
+    },
+  ],
+
+  [
+    "POST",
+    /^\/api\/admin\/tickets\/([A-Za-z0-9_-]{16,32})\/void$/,
+    async ({ request, env, repo, params }) => {
+      const session = await requireSession(request, env);
+      const row = await repo.voidTicket(params[0], session.name, Date.now());
+      if (!row) {
+        const existing = await repo.getTicket(params[0]);
+        if (!existing) throw new HttpError(404, "Entrada no encontrada");
+        throw new HttpError(409, existing.used_at ? "La entrada ya ingresó" : "La entrada ya estaba anulada");
+      }
+      return json({ ticket: publicTicket(row) });
+    },
+  ],
+
+  [
+    "POST",
+    /^\/api\/scan$/,
+    async ({ request, env, repo }) => {
+      const session = await requireSession(request, env);
+      const data = await body(request);
+      const fiesta = findFiesta(data.fiesta);
+      const id = typeof data.token === "string" ? await readTicketToken(data.token, env.TOKEN_SECRET) : null;
+      if (!id) return json({ status: "invalid" });
+      const result = await repo.scan(id, fiesta.slug, session.name, Date.now());
+      const counts = await repo.counts(fiesta.slug);
+      return json({
+        status: result.status,
+        ticket: "ticket" in result ? publicTicket(result.ticket) : null,
+        fiestaName: "ticket" in result ? fiestas.find((f) => f.slug === result.ticket.fiesta)?.name ?? null : null,
+        counts: { used: counts.used, issued: counts.issued },
+      });
+    },
+  ],
+];
+
+export async function handleApi(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  try {
+    if (!env.TOKEN_SECRET || env.TOKEN_SECRET.length < 32 || !env.ADMIN_PASSWORD) {
+      throw new HttpError(500, "Falta configurar ADMIN_PASSWORD o TOKEN_SECRET");
+    }
+    const repo = createRepo(env.DB);
+    let methodMismatch = false;
+    for (const [method, pattern, handler] of routes) {
+      const match = pattern.exec(url.pathname);
+      if (!match) continue;
+      if (method !== request.method) {
+        methodMismatch = true;
+        continue;
+      }
+      return await handler({ request, env, repo, url, params: match.slice(1) });
+    }
+    throw new HttpError(methodMismatch ? 405 : 404, methodMismatch ? "Método no permitido" : "No encontrado");
+  } catch (error) {
+    if (error instanceof HttpError) return json({ error: error.message }, error.status);
+    console.error(error);
+    return json({ error: "Error del servidor. Probá de nuevo." }, 500);
+  }
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/")) return handleApi(request, env);
+    return env.ASSETS.fetch(request);
+  },
+} satisfies ExportedHandler<Env>;

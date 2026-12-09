@@ -1,11 +1,24 @@
 {
-  // Cloudflare Workers static assets: serves the Astro build output.
+  // Cloudflare Worker: serves the Astro build output and the ticket API (/api/*).
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "valhalla-fest",
   "compatibility_date": "2026-12-09",
+  "main": "./worker/index.ts",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    // Only API requests run the Worker; pages and media are served directly (free, unlimited).
+    "run_worker_first": ["/api/*"],
     // Unknown URLs get dist/404.html with a 404 status.
     "not_found_handling": "404-page"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "valhalla-tickets",
+      // Replace with the id printed by `npx wrangler d1 create valhalla-tickets`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
 }

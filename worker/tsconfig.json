@@ -1,0 +1,10 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["@cloudflare/workers-types"],
+    "noEmit": true
+  },
+  "include": ["./**/*.ts", "../src/lib/**/*.ts", "../src/data/**/*.ts"],
+  "exclude": ["../src/**/*.test.ts"]
+}

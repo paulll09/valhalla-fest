@@ -35,3 +35,7 @@ assets/galeria/raw/
 # Internal notes and third-party reference screenshots: local only.
 odd/
 assets/capturas/
+
+# Local Worker secrets and state
+.dev.vars
+.wrangler/
