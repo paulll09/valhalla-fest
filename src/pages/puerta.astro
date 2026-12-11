@@ -56,6 +56,8 @@ import LoginForm from "../components/staff/LoginForm.astro";
 
   let scanner: QrScanner | undefined;
   let busy = false;
+  /** Codes whose scan failed on the network, with when: the retry may find them already used by us. */
+  const retried = new Map<string, number>();
   let lastToken = "";
   let lastAt = 0;
   let hideTimer: number | undefined;
@@ -126,6 +128,12 @@ import LoginForm from "../components/staff/LoginForm.astro";
           show("ok", "✓", "Adelante", t ? label(t) : "");
           break;
         case "used":
+          // Our previous request for this code got through but its answer was lost.
+          if (t?.usedAt && retried.get(data) !== undefined && t.usedAt >= retried.get(data)! - 15_000) {
+            retried.delete(data);
+            show("ok", "✓", "Adelante", label(t));
+            break;
+          }
           show("bad", "✕", "Ya ingresó", t ? label(t) : "", t?.usedAt ? `A las ${formatTime(t.usedAt)} · escaneó ${t.usedBy}` : "");
           break;
         case "void":
@@ -144,6 +152,7 @@ import LoginForm from "../components/staff/LoginForm.astro";
       }
       // Network failure: allow the same code to be retried right away.
       lastToken = "";
+      retried.set(data, Date.now());
       show("warn", "!", "Sin conexión", "", e instanceof Error ? e.message : "");
     }
   }

@@ -134,6 +134,14 @@ export function createRepo(db: D1Database) {
       ]);
     },
 
+    /** An order already issued, to answer a retried sale with the same tickets. */
+    async findOrder(id: string): Promise<OrderRow | null> {
+      return db
+        .prepare("SELECT id, fiesta, buyer, quantity, stage, unit_price, total FROM orders WHERE id = ?1")
+        .bind(id)
+        .first<OrderRow>();
+    },
+
     async orderTickets(orderId: string): Promise<TicketRow[]> {
       const { results } = await db
         .prepare("SELECT * FROM tickets WHERE order_id = ?1 ORDER BY seq")
@@ -345,6 +353,16 @@ export function createRepo(db: D1Database) {
 }
 
 export type Repo = ReturnType<typeof createRepo>;
+
+export interface OrderRow {
+  id: string;
+  fiesta: string;
+  buyer: string;
+  quantity: number;
+  stage: string;
+  unit_price: number;
+  total: number;
+}
 
 export interface StoredFlyer {
   key: string;

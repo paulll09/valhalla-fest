@@ -269,6 +269,10 @@ const details = Object.fromEntries(
 
   let stats: FiestaStats[] = [];
   let quantity = 1;
+  /** Id of the sale being issued: reused if the request is retried, new once buyer or quantity change. */
+  let saleId = "";
+  const newSaleId = () =>
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 24);
   let status = "all";
   let pendingFiles: File[] = [];
   let pendingText = "";
@@ -359,6 +363,7 @@ const details = Object.fromEntries(
   document.querySelectorAll<HTMLButtonElement>("#issue [data-step]").forEach((b) =>
     b.addEventListener("click", () => {
       quantity = Math.min(Math.max(quantity + Number(b.dataset.step), 1), MAX_TICKETS_PER_ORDER);
+      saleId = "";
       renderIssueTotal();
     }),
   );
@@ -419,7 +424,8 @@ const details = Object.fromEntries(
         order: { total: number; stage: string };
         tickets: Ticket[];
         capacity: { capacity: number; issued: number; overCapacity: boolean };
-      }>("/api/admin/orders", { fiesta: fiestaSelect.value, buyer, quantity });
+      }>("/api/admin/orders", { fiesta: fiestaSelect.value, buyer, quantity, orderId: (saleId ||= newSaleId()) });
+      saleId = "";
       const warning = data.capacity.overCapacity
         ? `Atención: ya hay ${data.capacity.issued} vendidas y el cupo es ${data.capacity.capacity}.`
         : undefined;
@@ -442,7 +448,12 @@ const details = Object.fromEntries(
     if (result === "downloaded") $("result-title").textContent = "Entradas descargadas. Mandalas por WhatsApp.";
   });
 
+  // Another buyer or fiesta is another sale; the same data retried keeps its id.
+  $("buyer").addEventListener("input", () => (saleId = ""));
+  fiestaSelect.addEventListener("change", () => (saleId = ""));
+
   $("new-sale").addEventListener("click", () => {
+    saleId = "";
     $<HTMLInputElement>("buyer").value = "";
     quantity = 1;
     renderIssueTotal();

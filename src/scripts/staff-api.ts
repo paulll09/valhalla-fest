@@ -52,17 +52,30 @@ export class ApiError extends Error {
   }
 }
 
+/** Bad signal at the door: give up instead of leaving the scanner or the button stuck. */
+const TIMEOUT_MS = 10_000;
+
 export async function api<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     res = await fetch(path, {
       method: body === undefined ? "GET" : "POST",
       headers: body === undefined ? undefined : { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "same-origin",
+      signal: controller.signal,
     });
   } catch {
-    throw new ApiError(0, "Sin conexión. Revisá la señal e intentá de nuevo.");
+    throw new ApiError(
+      0,
+      controller.signal.aborted
+        ? "La conexión tardó demasiado. Probá de nuevo."
+        : "Sin conexión. Revisá la señal e intentá de nuevo.",
+    );
+  } finally {
+    clearTimeout(timer);
   }
   const data = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) throw new ApiError(res.status, data.error ?? `Error ${res.status}`);

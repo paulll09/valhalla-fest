@@ -776,3 +776,39 @@ describe("requests from other sites (S16)", () => {
     expect(own.status).toBe(201);
   });
 });
+
+describe("retrying a sale on bad signal (S17)", () => {
+  const sale = (cookie: string, orderId: string, buyer = "Juan Pérez", quantity = 2) =>
+    call("/api/admin/orders", { cookie, body: { fiesta: "reyes-2027", buyer, quantity, orderId } });
+
+  it("returns the same order and tickets instead of issuing them twice", async () => {
+    const cookie = await login();
+    const first = await sale(cookie, "retry-order-0001");
+    expect(first.status).toBe(201);
+    const a = (await first.json()) as any;
+    expect(a.order.id).toBe("retry-order-0001");
+
+    const again = await sale(cookie, "retry-order-0001");
+    expect(again.status).toBe(200);
+    const b = (await again.json()) as any;
+    expect(b.order).toEqual(a.order);
+    expect(b.tickets.map((t: any) => t.id)).toEqual(a.tickets.map((t: any) => t.id));
+    expect((await reyesStats(cookie)).issued).toBe(2);
+  });
+
+  it("refuses to reuse an order id with other data", async () => {
+    const cookie = await login();
+    await sale(cookie, "retry-order-0002");
+    const other = await sale(cookie, "retry-order-0002", "Ana Gómez", 2);
+    expect(other.status).toBe(409);
+    expect(await other.json()).toEqual({ error: "Esa venta ya se generó con otros datos. Empezá una nueva venta." });
+    expect((await reyesStats(cookie)).issued).toBe(2);
+  });
+
+  it("rejects a malformed order id", async () => {
+    const cookie = await login();
+    const res = await sale(cookie, "x");
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Venta inválida. Recargá la página." });
+  });
+});

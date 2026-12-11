@@ -183,6 +183,9 @@ async function fiestaSummary(fiesta: Fiesta, repo: Repo, now: Date) {
   };
 }
 
+/** Sale id chosen by the panel (also the format of server-made ids). */
+const ORDER_ID = /^[A-Za-z0-9_-]{16,32}$/;
+
 type Handler = (ctx: { request: Request; env: Env; repo: Repo; url: URL; params: string[] }) => Promise<Response>;
 
 const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
@@ -414,12 +417,38 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
       const buyer = cleanBuyerName(data.buyer);
       if (!buyer) throw new HttpError(400, "Escribí nombre y apellido");
       if (!isValidQuantity(data.quantity)) throw new HttpError(400, "La cantidad tiene que ser de 1 a 20");
+      // The panel sends one id per sale and reuses it when retrying after a lost response:
+      // the retry gets the tickets already issued instead of a second set.
+      const orderId = data.orderId === undefined ? randomId() : data.orderId;
+      if (typeof orderId !== "string" || !ORDER_ID.test(orderId)) throw new HttpError(400, "Venta inválida. Recargá la página.");
+      const replay = async () => {
+        const existing = await repo.findOrder(orderId);
+        if (!existing) return null;
+        if (existing.fiesta !== fiesta.slug || existing.buyer !== buyer || existing.quantity !== data.quantity) {
+          throw new HttpError(409, "Esa venta ya se generó con otros datos. Empezá una nueva venta.");
+        }
+        const counts = await repo.counts(fiesta.slug);
+        return json({
+          order: {
+            id: existing.id,
+            buyer: existing.buyer,
+            quantity: existing.quantity,
+            stage: existing.stage,
+            unitPrice: existing.unit_price,
+            total: existing.total,
+          },
+          tickets: await withTokens(await repo.orderTickets(existing.id), env.TOKEN_SECRET),
+          capacity: { capacity: fiesta.capacity, issued: counts.issued, overCapacity: counts.issued > fiesta.capacity },
+        });
+      };
+      const replayed = await replay();
+      if (replayed) return replayed;
       const now = Date.now();
       // Pause only stops public requests: staff still issue transfers already confirmed.
       const [sold, { settings }] = await Promise.all([repo.soldCount(fiesta.slug), loadSettings(fiesta, repo)]);
       const stage = currentStage(settings.stages, sold, new Date(now));
       const order = {
-        id: randomId(),
+        id: orderId,
         fiesta: fiesta.slug,
         buyer,
         quantity: data.quantity,
@@ -430,7 +459,14 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
         createdAt: now,
         ticketIds: Array.from({ length: data.quantity }, () => randomId()),
       };
-      await repo.createOrder(order);
+      try {
+        await repo.createOrder(order);
+      } catch (error) {
+        // Two copies of the same retry arrived together: the other one won.
+        const won = await replay();
+        if (won) return won;
+        throw error;
+      }
       const issued = sold + order.quantity;
       return json(
         {
