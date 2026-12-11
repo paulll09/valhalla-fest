@@ -77,6 +77,8 @@ export function setupSettings({ selected, onSaved }: Options) {
   const paused = $<HTMLInputElement>("set-paused");
   const counter = $<HTMLInputElement>("set-counter");
   const counterMin = $<HTMLInputElement>("set-counter-min");
+  const remaining = $<HTMLInputElement>("set-remaining");
+  const nextPrice = $<HTMLInputElement>("set-next-price");
   const message = $("settings-msg");
   const savebar = $("savebar");
   const save = $<HTMLButtonElement>("settings-save");
@@ -146,6 +148,8 @@ export function setupSettings({ selected, onSaved }: Options) {
     paused.checked = settings.salesPaused;
     counter.checked = settings.counterVisible;
     counterMin.value = String(settings.counterMin);
+    remaining.checked = settings.remainingVisible;
+    nextPrice.checked = settings.nextPriceVisible;
     syncCounter();
     markLast();
     dirty = false;
@@ -174,6 +178,8 @@ export function setupSettings({ selected, onSaved }: Options) {
       salesPaused: paused.checked,
       counterVisible: counter.checked,
       counterMin: counterMin.value.trim() === "" ? 0 : Number(counterMin.value),
+      remainingVisible: remaining.checked,
+      nextPriceVisible: nextPrice.checked,
     };
   }
 
@@ -276,12 +282,16 @@ export function setupSettings({ selected, onSaved }: Options) {
       const pill = $("status-pill");
       pill.textContent = f.settings.salesPaused ? "Venta pausada" : "Venta abierta";
       pill.classList.toggle("is-paused", f.settings.salesPaused);
-      $("s-public").textContent =
+      const web = [
         f.publicSold !== null
-          ? `La web muestra "${f.publicSold} vendidas"`
+          ? `"${f.publicSold} vendidas"`
           : f.settings.counterVisible
-            ? `Contador en la web desde ${f.settings.counterMin} vendidas`
-            : "Contador oculto en la web";
+            ? `vendidas desde ${f.settings.counterMin}`
+            : null,
+        f.settings.remainingVisible && f.remainingInStage !== null ? `"Quedan ${f.remainingInStage}"` : null,
+        f.settings.nextPriceVisible && f.nextStage ? "próximo precio" : null,
+      ].filter(Boolean);
+      $("s-public").textContent = web.length ? `La web muestra: ${web.join(" · ")}` : "La web muestra solo el precio";
     },
   };
 }

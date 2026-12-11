@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { currentStage, nextStage } from "./pricing";
-import { defaultSettings, describeChanges, parseSettings, publicSold, stageBoard, type FiestaSettings } from "./settings";
+import { defaultSettings, describeChanges, parseSettings, publicPrice, publicSold, type FiestaSettings } from "./settings";
 import type { PriceStage } from "./types";
 
 const stages: PriceStage[] = [
@@ -12,7 +12,7 @@ const stages: PriceStage[] = [
 const base: FiestaSettings = defaultSettings(stages);
 
 function input(overrides: Partial<Record<string, unknown>> = {}) {
-  return { stages, salesPaused: false, counterVisible: false, counterMin: 0, ...overrides };
+  return { stages, salesPaused: false, counterVisible: false, counterMin: 0, remainingVisible: false, nextPriceVisible: true, ...overrides };
 }
 
 function errorOf(value: unknown): string {
@@ -35,8 +35,15 @@ describe("closed stages (S2)", () => {
 });
 
 describe("defaultSettings", () => {
-  it("starts with sales open and the counter hidden", () => {
-    expect(base).toEqual({ stages, salesPaused: false, counterVisible: false, counterMin: 0 });
+  it("starts with sales open, counters hidden and the next price shown", () => {
+    expect(base).toEqual({
+      stages,
+      salesPaused: false,
+      counterVisible: false,
+      counterMin: 0,
+      remainingVisible: false,
+      nextPriceVisible: true,
+    });
   });
 });
 
@@ -50,6 +57,8 @@ describe("parseSettings (S1)", () => {
         salesPaused: false,
         counterVisible: false,
         counterMin: 0,
+        remainingVisible: false,
+        nextPriceVisible: true,
       },
     });
   });
@@ -85,6 +94,8 @@ describe("parseSettings (S1)", () => {
     [input({ stages: [stages[0], { ...stages[2], closed: true }] }), "La última tanda no se puede cerrar: pausá la venta"],
     [input({ salesPaused: "si" }), "Configuración inválida"],
     [input({ counterVisible: 1 }), "Configuración inválida"],
+    [input({ remainingVisible: "si" }), "Configuración inválida"],
+    [input({ nextPriceVisible: undefined }), "Configuración inválida"],
     [input({ counterMin: -5 }), "El mínimo del contador tiene que ser un número entero entre 0 y 100.000"],
   ])("rejects %j", (value, message) => {
     expect(errorOf(value)).toBe(message);
@@ -152,22 +163,36 @@ describe("publicSold (S3: real count, only above the threshold)", () => {
   });
 });
 
-describe("stageBoard (public stage list)", () => {
-  it("marks sold-out, current and upcoming stages with what is left", () => {
-    expect(stageBoard(stages, 120)).toEqual([
-      { label: "Preventa 1", price: 8000, status: "sold_out", remaining: null },
-      { label: "Preventa 2", price: 10000, status: "current", remaining: 80 },
-      { label: "Puerta", price: 12000, status: "upcoming", remaining: null },
+describe("remaining and next price switches (S11, S12)", () => {
+  it("describes both switches in the history", () => {
+    expect(changes(base, { ...base, remainingVisible: true, nextPriceVisible: false })).toEqual([
+      "Cantidad que queda: visible",
+      "Precio de la próxima tanda: oculto",
+    ]);
+    expect(changes({ ...base, remainingVisible: true, nextPriceVisible: false }, base)).toEqual([
+      "Cantidad que queda: oculta",
+      "Precio de la próxima tanda: visible",
     ]);
   });
+});
 
-  it("shows a stage closed by the owner as sold out", () => {
-    const closed = [{ ...stages[0], closed: true }, stages[1], stages[2]];
-    expect(stageBoard(closed, 10).map((s) => s.status)).toEqual(["sold_out", "current", "upcoming"]);
+describe("publicPrice (what the home section may show)", () => {
+  it("shows the current price, and the next price and what is left only when enabled", () => {
+    expect(publicPrice(base, 120)).toEqual({
+      stage: "Preventa 2",
+      price: 10000,
+      remaining: null,
+      nextStage: { label: "Puerta", price: 12000 },
+    });
+    expect(publicPrice({ ...base, remainingVisible: true, nextPriceVisible: false }, 120)).toEqual({
+      stage: "Preventa 2",
+      price: 10000,
+      remaining: 80,
+      nextStage: null,
+    });
   });
 
-  it("marks a stage that ended by date as ended, not sold out", () => {
-    const dated = [{ label: "Early", price: 5000, endsAt: "2026-01-01T00:00:00Z" }, stages[2]];
-    expect(stageBoard(dated, 0, new Date("2026-02-01T00:00:00Z")).map((s) => s.status)).toEqual(["ended", "current"]);
+  it("has nothing left to count on a stage without limit", () => {
+    expect(publicPrice({ ...base, remainingVisible: true }, 250)).toMatchObject({ stage: "Puerta", remaining: null, nextStage: null });
   });
 });

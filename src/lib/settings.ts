@@ -1,6 +1,6 @@
 // Per-fiesta sale settings the owner edits from /admin: stages, pause and public counter.
 // Defaults come from src/data/fiestas.ts; edits are stored in D1 (migrations/0003).
-import { currentStage, formatPrice } from "./pricing";
+import { currentStage, formatPrice, nextStage, remainingInStage } from "./pricing";
 import type { PriceStage } from "./types";
 
 export interface FiestaSettings {
@@ -11,6 +11,10 @@ export interface FiestaSettings {
   counterVisible: boolean;
   /** ...only once at least this many were sold. */
   counterMin: number;
+  /** Show how many tickets are left at the current price ("Quedan 37 a este precio"). */
+  remainingVisible: boolean;
+  /** Show the price of the next stage. */
+  nextPriceVisible: boolean;
 }
 
 export const MAX_STAGES = 6;
@@ -21,7 +25,7 @@ export const MAX_LIMIT = 100_000;
 const count = new Intl.NumberFormat("es-AR");
 
 export function defaultSettings(stages: PriceStage[]): FiestaSettings {
-  return { stages, salesPaused: false, counterVisible: false, counterMin: 0 };
+  return { stages, salesPaused: false, counterVisible: false, counterMin: 0, remainingVisible: false, nextPriceVisible: true };
 }
 
 export type ParseResult = { ok: true; settings: FiestaSettings } | { ok: false; error: string };
@@ -80,15 +84,21 @@ export function parseSettings(raw: unknown): ParseResult {
   }
   // The last stage is the fallback price: closing it would leave nothing to sell.
   if (stages[stages.length - 1].closed) return fail("La última tanda no se puede cerrar: pausá la venta");
-  if (typeof data.salesPaused !== "boolean" || typeof data.counterVisible !== "boolean") {
-    return fail("Configuración inválida");
-  }
+  const switches = [data.salesPaused, data.counterVisible, data.remainingVisible, data.nextPriceVisible];
+  if (switches.some((value) => typeof value !== "boolean")) return fail("Configuración inválida");
   if (!isInt(data.counterMin, 0, MAX_LIMIT)) {
     return fail(`El mínimo del contador tiene que ser un número entero entre 0 y ${count.format(MAX_LIMIT)}`);
   }
   return {
     ok: true,
-    settings: { stages, salesPaused: data.salesPaused, counterVisible: data.counterVisible, counterMin: data.counterMin },
+    settings: {
+      stages,
+      salesPaused: data.salesPaused as boolean,
+      counterVisible: data.counterVisible as boolean,
+      counterMin: data.counterMin,
+      remainingVisible: data.remainingVisible as boolean,
+      nextPriceVisible: data.nextPriceVisible as boolean,
+    },
   };
 }
 
@@ -123,6 +133,12 @@ export function describeChanges(before: FiestaSettings, after: FiestaSettings): 
   if (!turnedOn && before.counterMin !== after.counterMin) {
     lines.push(`Contador: mínimo ${before.counterMin} → ${after.counterMin}`);
   }
+  if (before.remainingVisible !== after.remainingVisible) {
+    lines.push(`Cantidad que queda: ${after.remainingVisible ? "visible" : "oculta"}`);
+  }
+  if (before.nextPriceVisible !== after.nextPriceVisible) {
+    lines.push(`Precio de la próxima tanda: ${after.nextPriceVisible ? "visible" : "oculto"}`);
+  }
   return lines;
 }
 
@@ -131,26 +147,23 @@ export function publicSold(settings: FiestaSettings, sold: number): number | nul
   return settings.counterVisible && sold >= settings.counterMin ? sold : null;
 }
 
-export type StageStatus = "sold_out" | "ended" | "current" | "upcoming";
-
-export interface BoardStage {
-  label: string;
+export interface PublicPrice {
+  stage: string;
   price: number;
-  status: StageStatus;
-  /** Tickets left at this price, for the current quantity-limited stage. */
+  /** Tickets left at this price; null when hidden by the owner or the stage has no limit. */
   remaining: number | null;
+  /** Next stage; null when hidden by the owner or this is the final price. */
+  nextStage: { label: string; price: number } | null;
 }
 
-/** Stage list for the purchase page: "Preventa 1 AGOTADA · Preventa 2 quedan 12". */
-export function stageBoard(stages: PriceStage[], sold: number, now = new Date()): BoardStage[] {
-  const current = stages.indexOf(currentStage(stages, sold, now));
-  return stages.map((stage, index) => {
-    let status: StageStatus;
-    if (index === current) status = "current";
-    else if (stage.closed || (stage.maxSold !== undefined && sold >= stage.maxSold)) status = "sold_out";
-    else if (index < current) status = "ended";
-    else status = "upcoming";
-    const remaining = status === "current" && stage.maxSold !== undefined ? Math.max(stage.maxSold - sold, 0) : null;
-    return { label: stage.label, price: stage.price, status, remaining };
-  });
+/** Price info for the public home section: hidden values are never sent, not just not shown. */
+export function publicPrice(settings: FiestaSettings, sold: number, now = new Date()): PublicPrice {
+  const stage = currentStage(settings.stages, sold, now);
+  const next = settings.nextPriceVisible ? nextStage(settings.stages, sold, now) : undefined;
+  return {
+    stage: stage.label,
+    price: stage.price,
+    remaining: settings.remainingVisible ? (remainingInStage(settings.stages, sold, now) ?? null) : null,
+    nextStage: next ? { label: next.label, price: next.price } : null,
+  };
 }

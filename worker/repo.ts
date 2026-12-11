@@ -62,6 +62,8 @@ interface SettingsRow {
   sales_paused: number;
   counter_visible: number;
   counter_min: number;
+  remaining_visible: number;
+  next_price_visible: number;
   updated_at: number;
   updated_by: string;
 }
@@ -218,6 +220,8 @@ export function createRepo(db: D1Database) {
           salesPaused: row.sales_paused === 1,
           counterVisible: row.counter_visible === 1,
           counterMin: row.counter_min,
+          remainingVisible: row.remaining_visible === 1,
+          nextPriceVisible: row.next_price_visible === 1,
         },
         updatedAt: row.updated_at,
         updatedBy: row.updated_by,
@@ -241,6 +245,8 @@ export function createRepo(db: D1Database) {
         settings.salesPaused ? 1 : 0,
         settings.counterVisible ? 1 : 0,
         settings.counterMin,
+        settings.remainingVisible ? 1 : 0,
+        settings.nextPriceVisible ? 1 : 0,
         version,
         by,
       ];
@@ -248,15 +254,17 @@ export function createRepo(db: D1Database) {
         baseVersion === null
           ? db
               .prepare(
-                `INSERT INTO fiesta_settings (fiesta, stages, sales_paused, counter_visible, counter_min, updated_at, updated_by)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (fiesta) DO NOTHING`,
+                `INSERT INTO fiesta_settings
+                   (fiesta, stages, sales_paused, counter_visible, counter_min, remaining_visible, next_price_visible, updated_at, updated_by)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT (fiesta) DO NOTHING`,
               )
               .bind(fiesta, ...values)
           : db
               .prepare(
                 `UPDATE fiesta_settings
-                 SET stages = ?2, sales_paused = ?3, counter_visible = ?4, counter_min = ?5, updated_at = ?6, updated_by = ?7
-                 WHERE fiesta = ?1 AND updated_at = ?8`,
+                 SET stages = ?2, sales_paused = ?3, counter_visible = ?4, counter_min = ?5,
+                     remaining_visible = ?6, next_price_visible = ?7, updated_at = ?8, updated_by = ?9
+                 WHERE fiesta = ?1 AND updated_at = ?10`,
               )
               .bind(fiesta, ...values, baseVersion);
       const [result] = await db.batch([

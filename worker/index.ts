@@ -3,7 +3,7 @@
 import { fiestas } from "../src/data/fiestas";
 import { currentStage, isLowStock, nextStage, orderTotal, remainingInStage } from "../src/lib/pricing";
 import { randomId, safeEqual } from "../src/lib/tickets/crypto";
-import { defaultSettings, describeChanges, parseSettings, publicSold, stageBoard, type FiestaSettings } from "../src/lib/settings";
+import { defaultSettings, describeChanges, parseSettings, publicPrice, publicSold, type FiestaSettings } from "../src/lib/settings";
 import { ticketsCsv } from "../src/lib/tickets/export";
 import { cleanBuyerName, isValidQuantity } from "../src/lib/tickets/order";
 import {
@@ -171,11 +171,10 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
       const now = new Date();
       return json(
         {
-          ...pricing(settings.stages, sold, now),
+          ...publicPrice(settings, sold, now),
           lowStock: isLowStock(fiesta.capacity, sold, fiesta.lowStockThreshold),
           paused: settings.salesPaused,
           sold: publicSold(settings, sold),
-          stages: stageBoard(settings.stages, sold, now),
         },
         200,
         { "cache-control": "public, max-age=60" },

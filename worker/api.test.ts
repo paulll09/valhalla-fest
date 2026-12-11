@@ -344,20 +344,16 @@ describe("D1 free-plan budget (S4, S6)", () => {
 });
 
 describe("public price (S1)", () => {
-  it("returns the live stage without exposing sales", async () => {
+  it("returns the live stage and next price, without exposing sales or what is left", async () => {
     const res = await call("/api/precio/reyes-2027");
     expect(await res.json()).toEqual({
       stage: "Preventa 1",
       price: 7000,
       nextStage: { label: "Puerta", price: 10000 },
-      remainingInStage: 150,
+      remaining: null,
       lowStock: false,
       paused: false,
       sold: null,
-      stages: [
-        { label: "Preventa 1", price: 7000, status: "current", remaining: 150 },
-        { label: "Puerta", price: 10000, status: "upcoming", remaining: null },
-      ],
     });
     expect((await call("/api/precio/nada")).status).toBe(404);
   });
@@ -371,7 +367,15 @@ const REYES_STAGES = [
 ];
 
 function settingsBody(overrides: Record<string, unknown> = {}) {
-  return { stages: REYES_STAGES, salesPaused: false, counterVisible: false, counterMin: 0, ...overrides };
+  return {
+    stages: REYES_STAGES,
+    salesPaused: false,
+    counterVisible: false,
+    counterMin: 0,
+    remainingVisible: false,
+    nextPriceVisible: true,
+    ...overrides,
+  };
 }
 
 async function save(cookie: string, settings: Record<string, unknown>, baseVersion: number | null) {
@@ -408,7 +412,7 @@ describe("editing prices and limits (S1)", () => {
     ]);
     expect(data.fiesta).toMatchObject({ price: 7500, remainingInStage: 50, settingsUpdatedBy: "Dueño" });
     expect(typeof data.fiesta.settingsVersion).toBe("number");
-    expect(await price()).toMatchObject({ stage: "Preventa 1", price: 7500, remainingInStage: 50 });
+    expect(await price()).toMatchObject({ stage: "Preventa 1", price: 7500 });
     const sale = await issue(cookie, "reyes-2027", "Juan Pérez", 1);
     expect(sale.data.order).toMatchObject({ unitPrice: 7500, total: 7500 });
 
@@ -483,7 +487,6 @@ describe("closing a stage (S2)", () => {
     await save(cookie, settingsBody({ stages: [{ ...REYES_STAGES[0], closed: true }, REYES_STAGES[1]] }), null);
     const live = await price();
     expect(live).toMatchObject({ stage: "Puerta", price: 10000, nextStage: null });
-    expect(live.stages[0]).toEqual({ label: "Preventa 1", price: 7000, status: "sold_out", remaining: null });
     expect((await issue(cookie, "reyes-2027", "Juan Pérez", 1)).data.order).toMatchObject({ stage: "Puerta", unitPrice: 10000 });
   });
 });
@@ -570,5 +573,34 @@ describe("CSV export (S6)", () => {
     expect(lines).toHaveLength(3);
     expect(lines[1]).toMatch(/^Juan Pérez;1\/2;7000;Ana;\d\d\/\d\d\/\d{4}, \d\d:\d\d;Ingresó;\d\d\/\d\d\/\d{4}, \d\d:\d\d$/);
     expect(lines[2]).toMatch(/^Juan Pérez;2\/2;7000;Ana;.+;Anulada;$/);
+  });
+});
+
+describe("what is left and next price on the home section (S11, S12)", () => {
+  it("sends what is left in the stage only when the owner shows it", async () => {
+    const cookie = await login();
+    await issue(cookie, "reyes-2027", "Juan Pérez", 3);
+    expect((await price()).remaining).toBeNull();
+    const { data } = await save(cookie, settingsBody({ remainingVisible: true }), null);
+    expect((await price()).remaining).toBe(147);
+    expect(data.fiesta).toMatchObject({ remainingInStage: 147, settings: { remainingVisible: true } });
+  });
+
+  it("does not send the next price when the owner hides it, while staff still see it", async () => {
+    const cookie = await login();
+    await save(cookie, settingsBody({ nextPriceVisible: false }), null);
+    expect((await price()).nextStage).toBeNull();
+    expect((await reyesStats(cookie)).nextStage).toEqual({ label: "Puerta", price: 10000 });
+  });
+
+  it("keeps both switches after saving other settings", async () => {
+    const cookie = await login();
+    const first = await save(cookie, settingsBody({ remainingVisible: true, nextPriceVisible: false }), null);
+    const second = await save(
+      cookie,
+      settingsBody({ remainingVisible: true, nextPriceVisible: false, salesPaused: true }),
+      first.data.fiesta.settingsVersion,
+    );
+    expect(second.data.fiesta.settings).toMatchObject({ remainingVisible: true, nextPriceVisible: false, salesPaused: true });
   });
 });
