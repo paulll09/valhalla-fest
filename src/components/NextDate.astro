@@ -1,6 +1,5 @@
 ---
 import type { Fiesta, Teaser } from "../lib/types";
-import FiestaCard from "./FiestaCard.astro";
 import TeaserCard from "./TeaserCard.astro";
 import SpotifyPlayer from "./SpotifyPlayer.astro";
 import { spotifyEmbedUrl } from "../lib/spotify";
@@ -24,7 +23,7 @@ const subtitle = teaser
     <p>{subtitle}</p>
   </header>
   <div class="flyer" data-reveal style="--reveal-delay: 120ms">
-    {teaser ? <TeaserCard teaser={teaser} /> : fiesta && <FiestaCard fiesta={fiesta} />}
+    {teaser && <TeaserCard teaser={teaser} />}
   </div>
   {
     hasPlayer && (
