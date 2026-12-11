@@ -383,6 +383,8 @@ describe("D1 free-plan budget (S4, S6)", () => {
 describe("public price (S1)", () => {
   it("returns the live stage and next price, without exposing sales or what is left", async () => {
     const res = await call("/api/precio/reyes-2027");
+    // Short cache: a pause or new price reaches open pages within seconds.
+    expect(res.headers.get("cache-control")).toBe("public, max-age=10");
     expect(await res.json()).toEqual({
       stage: "Preventa 1",
       price: 7000,

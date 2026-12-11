@@ -2,7 +2,9 @@
 // "Próxima fecha" with the purchase built in: flyer, live price, name, quantity and the
 // WhatsApp order, all in one phone screen (no scroll). Prices come live from /api/precio.
 import type { Fiesta } from "../lib/types";
+import SpotifyPlayer from "./SpotifyPlayer.astro";
 import { site } from "../data/site";
+import { spotifyEmbedUrl } from "../lib/spotify";
 import { dayMonth, shortDate, timeOfDay } from "../lib/dates";
 import { currentStage, formatPrice } from "../lib/pricing";
 
@@ -15,6 +17,7 @@ const { day, month } = shortDate(fiesta.startsAt);
 const stage = currentStage(fiesta.stages, 0);
 // The API serves the flyer uploaded from /admin, or redirects to the one in the site files.
 const image = fiesta.flyer || fiesta.poster ? `/api/flyer/${fiesta.slug}` : undefined;
+const hasSong = Boolean(spotifyEmbedUrl(fiesta.song?.spotify));
 const weekday = new Intl.DateTimeFormat("es-AR", { timeZone: site.timeZone, weekday: "short" })
   .format(new Date(fiesta.startsAt))
   .replace(".", "");
@@ -57,7 +60,18 @@ const config = {
     </div>
   </div>
 
-  <form class="card" id="buy" novalidate data-config={JSON.stringify(config)}>
+  {/* Paused sale: no form, just the flyer and the song (shown by the script). */}
+  {
+    hasSong && (
+      <div class="song" id="song" hidden>
+        <SpotifyPlayer song={fiesta.song} />
+      </div>
+    )
+  }
+
+  {/* Hidden until the live price says whether sales are open (or after a short timeout). */}
+  <form class="card is-loading" id="buy" novalidate data-config={JSON.stringify(config)}>
+    <div class="open">
     <div class="prices">
       <div>
         <span id="stage">{stage.label}</span>
@@ -85,8 +99,8 @@ const config = {
         <button type="button" data-step="1" aria-label="Una entrada más">+</button>
       </div>
     </div>
-    <p class="paused" id="paused" hidden>La venta online está pausada por el momento.</p>
     <button class="btn submit" type="submit" id="submit">Pedir 1 por WhatsApp · {formatPrice(stage.price)}</button>
+    </div>
   </form>
 </section>
 
@@ -129,8 +143,11 @@ const config = {
       config.stage = live.stage;
       config.price = live.price;
       paused = live.paused;
-      $("paused").hidden = !paused;
-      $<HTMLButtonElement>("submit").disabled = paused;
+      // Paused: no price and no form; the song takes their place.
+      form!.hidden = paused;
+      const song = document.getElementById("song");
+      if (song) song.hidden = !paused;
+      form!.classList.remove("is-loading");
       $("next").hidden = !live.nextStage;
       if (live.nextStage) $("next-price").textContent = formatPrice(live.nextStage.price);
       // Real numbers only, and only what the owner chose to show.
@@ -144,6 +161,7 @@ const config = {
       } else {
         badge.hidden = true;
       }
+      if (paused) badge.hidden = true;
       render();
     }
 
@@ -178,11 +196,34 @@ const config = {
       window.location.href = whatsappUrl(config.phone, text);
     });
 
-    fetch(`/api/precio/${config.slug}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((live: Live | null) => live && renderLive(live))
-      .catch(() => {});
+    function refresh() {
+      fetch(`/api/precio/${config.slug}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((live: Live | null) => live && renderLive(live))
+        .catch(() => {});
+    }
+    refresh();
     render();
+    // If the price never arrives (offline, API down), show the form with the built-in price.
+    window.setTimeout(() => form.classList.remove("is-loading"), 2500);
+    // Buyers leave the page open (WhatsApp, Instagram): check again when they come back.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") refresh();
+    });
+
+    // While typing, the keyboard shrinks the screen and the browser scrolls to the field;
+    // section snapping would pull the page back and hide it. Snap again once done.
+    const root = document.documentElement;
+    form.addEventListener("focusin", (event) => {
+      if (event.target instanceof HTMLInputElement) root.classList.add("typing");
+    });
+    form.addEventListener("focusout", () => {
+      window.setTimeout(() => {
+        if (!(document.activeElement instanceof HTMLInputElement && form.contains(document.activeElement))) {
+          root.classList.remove("typing");
+        }
+      }, 300);
+    });
 
   }
 </script>
@@ -190,6 +231,7 @@ const config = {
 <style>
   /* Exactly one phone screen: the flyer takes whatever height the purchase leaves. */
   .buy {
+    height: 100vh;
     height: 100svh;
     min-height: 34rem;
     max-width: 30rem;
@@ -247,6 +289,7 @@ const config = {
     padding: 0.4rem 0.9rem 0.4rem 0.75rem;
     border-radius: var(--radius-pill);
     background: rgb(10 10 10 / 0.6);
+    -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     border: 1px solid rgb(255 255 255 / 0.22);
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
@@ -301,6 +344,7 @@ const config = {
     padding: 0.35rem 0.9rem;
     border-radius: var(--radius-pill);
     background: rgb(10 10 10 / 0.6);
+    -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     border: 1px solid rgb(255 255 255 / 0.22);
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
@@ -409,8 +453,7 @@ const config = {
     color: #ff8a8a;
     font-size: 0.85rem;
   }
-  .error[hidden],
-  .paused[hidden] {
+  .error[hidden] {
     display: none;
   }
   .qty {
@@ -441,11 +484,16 @@ const config = {
     font-style: italic;
     font-weight: 900;
   }
-  .paused {
-    text-align: center;
-    font-weight: 700;
-    color: #ffd27a;
-    font-size: 0.9rem;
+  .open {
+    display: grid;
+    gap: 0.6rem;
+  }
+  .card[hidden],
+  .song[hidden] {
+    display: none;
+  }
+  .card.is-loading {
+    visibility: hidden;
   }
   .submit {
     border: 0;

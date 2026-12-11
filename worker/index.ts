@@ -198,7 +198,8 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
           sold: publicSold(settings, sold),
         },
         200,
-        { "cache-control": "public, max-age=60" },
+        // Short: a pause or a new price reaches pages already open within seconds.
+        { "cache-control": "public, max-age=10" },
       );
     },
   ],

@@ -136,7 +136,8 @@ html {
   scroll-snap-stop: always;
 }
 
-html.smooth-sections {
+html.smooth-sections,
+html.typing {
   scroll-snap-type: none;
   scroll-behavior: auto;
 }
