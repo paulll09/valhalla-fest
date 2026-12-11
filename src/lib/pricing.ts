@@ -33,7 +33,8 @@ export function nextStage(
   sold: number,
   now = new Date(),
 ): PriceStage | undefined {
-  return stages[currentIndex(stages, sold, now) + 1];
+  // A stage the owner closed will never apply: announce the next open one.
+  return stages.slice(currentIndex(stages, sold, now) + 1).find((stage) => !stage.closed);
 }
 
 /** Tickets left before the price goes up, when the current stage is quantity-limited. */

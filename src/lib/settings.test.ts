@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentStage } from "./pricing";
+import { currentStage, nextStage } from "./pricing";
 import { defaultSettings, describeChanges, parseSettings, publicSold, stageBoard, type FiestaSettings } from "./settings";
 import type { PriceStage } from "./types";
 
@@ -25,6 +25,12 @@ describe("closed stages (S2)", () => {
   it("skips a closed stage even with room left", () => {
     const closed = [{ ...stages[0], closed: true }, stages[1], stages[2]];
     expect(currentStage(closed, 10).label).toBe("Preventa 2");
+  });
+
+  it("never announces a closed stage as the next price", () => {
+    const closedNext = [stages[0], { ...stages[1], closed: true }, stages[2]];
+    expect(nextStage(closedNext, 0)?.label).toBe("Puerta");
+    expect(nextStage(stages, 0)?.label).toBe("Preventa 2");
   });
 });
 
@@ -120,7 +126,15 @@ describe("describeChanges (history)", () => {
     ]);
     const visible = { ...base, counterVisible: true, counterMin: 150 };
     expect(changes(visible, { ...visible, counterMin: 100 })).toEqual(["Contador: mínimo 150 → 100"]);
-    expect(changes({ ...visible, salesPaused: true }, base)).toEqual(["Venta reanudada", "Contador oculto"]);
+    expect(changes({ ...visible, salesPaused: true }, base)).toEqual([
+      "Venta reanudada",
+      "Contador oculto",
+      "Contador: mínimo 150 → 0",
+    ]);
+  });
+
+  it("records a new counter minimum while the counter is hidden (it must be saved)", () => {
+    expect(changes(base, { ...base, counterMin: 150 })).toEqual(["Contador: mínimo 0 → 150"]);
   });
 });
 

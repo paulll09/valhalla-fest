@@ -116,9 +116,11 @@ export function describeChanges(before: FiestaSettings, after: FiestaSettings): 
     if (old.endsAt !== now.endsAt) lines.push(`${now.label}: fin ${old.endsAt ?? "sin fecha"} → ${now.endsAt ?? "sin fecha"}`);
   }
   if (before.salesPaused !== after.salesPaused) lines.push(after.salesPaused ? "Venta pausada" : "Venta reanudada");
-  if (before.counterVisible !== after.counterVisible) {
-    lines.push(after.counterVisible ? `Contador visible desde ${after.counterMin} vendidas` : "Contador oculto");
-  } else if (after.counterVisible && before.counterMin !== after.counterMin) {
+  // Every stored field must produce a line: a save with no lines is skipped.
+  const turnedOn = !before.counterVisible && after.counterVisible;
+  if (turnedOn) lines.push(`Contador visible desde ${after.counterMin} vendidas`);
+  if (before.counterVisible && !after.counterVisible) lines.push("Contador oculto");
+  if (!turnedOn && before.counterMin !== after.counterMin) {
     lines.push(`Contador: mínimo ${before.counterMin} → ${after.counterMin}`);
   }
   return lines;
