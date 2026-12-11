@@ -14,16 +14,54 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return node;
 }
 
-function numberInput(value: number | undefined, placeholder: string, label: string) {
-  const input = el("input", "num");
+function numberInput(value: number | undefined, className: string, placeholder = "") {
+  const input = el("input", className);
   input.type = "number";
   input.inputMode = "numeric";
   input.min = "0";
   input.step = "1";
   input.placeholder = placeholder;
-  input.ariaLabel = label;
   if (value !== undefined) input.value = String(value);
   return input;
+}
+
+/** Label + input with a text before or after it ("$ 8000", "200 vendidas"). */
+function field(label: string, input: HTMLInputElement, prefix?: string, suffix?: string) {
+  const wrap = el("label", "field");
+  wrap.append(el("span", "field-label", label));
+  const box = el("span", "affix");
+  if (prefix) box.append(el("i", undefined, prefix));
+  box.append(input);
+  if (suffix) box.append(el("i", undefined, suffix));
+  wrap.append(box);
+  return wrap;
+}
+
+/** Checkbox styled as a switch (see .switch in admin.astro). */
+function switchControl(text: string, checked: boolean, className: string) {
+  const wrap = el("label", `switch ${className}-wrap`);
+  const input = el("input", className);
+  input.type = "checkbox";
+  input.role = "switch";
+  input.checked = checked;
+  wrap.append(input, el("span", undefined, text));
+  return wrap;
+}
+
+const TRASH_ICON =
+  '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+
+// ---------- Toast ----------
+
+let toastTimer: number | undefined;
+
+export function toast(text: string, kind: "ok" | "error" = "ok") {
+  const box = $("toast");
+  box.textContent = text;
+  box.className = `toast is-${kind}`;
+  box.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (box.hidden = true), 3500);
 }
 
 // ---------- Settings editor ----------
@@ -35,65 +73,100 @@ interface Options {
 }
 
 export function setupSettings({ selected, onSaved }: Options) {
-  const box = $<HTMLDetailsElement>("settings");
   const rows = $("stage-rows");
   const paused = $<HTMLInputElement>("set-paused");
   const counter = $<HTMLInputElement>("set-counter");
   const counterMin = $<HTMLInputElement>("set-counter-min");
   const message = $("settings-msg");
+  const savebar = $("savebar");
   const save = $<HTMLButtonElement>("settings-save");
   /** Version the form was loaded from: the server refuses saves over a newer one. */
   let baseVersion: number | null = null;
   let loadedFor = "";
   let dirty = false;
+  let active = false;
 
-  function stageRow(stage: PriceStage) {
-    const row = el("div", "stage-row");
-    if (stage.endsAt) row.dataset.endsAt = stage.endsAt;
+  function stageCard(stage: PriceStage) {
+    const card = el("div", "stage-card");
+    if (stage.endsAt) card.dataset.endsAt = stage.endsAt;
+
+    const top = el("div", "stage-top");
     const name = el("input", "stage-name");
     name.value = stage.label;
     name.maxLength = 30;
+    name.placeholder = "Nombre de la tanda";
     name.ariaLabel = "Nombre de la tanda";
-    const priceInput = numberInput(stage.price, "Precio", "Precio");
-    priceInput.classList.add("stage-price");
-    const limitInput = numberInput(stage.maxSold, "∞", "Hasta cuántas vendidas en total");
-    limitInput.classList.add("stage-limit");
-    const closed = el("label", "stage-closed");
-    const check = el("input");
-    check.type = "checkbox";
-    check.checked = Boolean(stage.closed);
-    closed.append(check, " Agotada");
-    const remove = el("button", "chip", "Quitar");
+    const remove = el("button", "icon-btn");
     remove.type = "button";
+    remove.ariaLabel = "Quitar tanda";
+    remove.innerHTML = TRASH_ICON;
     remove.addEventListener("click", () => {
       if (rows.children.length > 1) {
-        row.remove();
+        card.remove();
         changed();
       }
     });
-    row.append(name, priceInput, limitInput, closed, remove);
-    return row;
+    top.append(name, remove);
+
+    const fields = el("div", "stage-fields");
+    fields.append(
+      field("Precio", numberInput(stage.price, "stage-price"), "$"),
+      field("Termina al vender", numberInput(stage.maxSold, "stage-limit", "Sin límite")),
+    );
+
+    const foot = el("div", "stage-foot");
+    foot.append(switchControl("Agotada", Boolean(stage.closed), "stage-closed"), el("span", "final-note", "Precio final"));
+    card.append(top, fields, foot);
+    return card;
+  }
+
+  /** The last stage is the final price: it cannot be closed or removed below one stage. */
+  function markLast() {
+    [...rows.children].forEach((card, index) => {
+      card.classList.toggle("is-last", index === rows.children.length - 1);
+      card.classList.toggle("is-only", rows.children.length === 1);
+    });
+    $<HTMLButtonElement>("stage-add").disabled = rows.children.length >= MAX_STAGES;
+  }
+
+  function showMessage(text: string, kind: "error" | "warn" | "" = "") {
+    message.textContent = text;
+    message.className = kind;
+    message.hidden = !text;
+    renderBar();
+  }
+
+  function renderBar() {
+    savebar.hidden = !active || (!dirty && message.hidden);
+    savebar.classList.toggle("is-dirty", dirty);
   }
 
   function fill(settings: FiestaSettings) {
-    rows.replaceChildren(...settings.stages.map(stageRow));
+    rows.replaceChildren(...settings.stages.map(stageCard));
     paused.checked = settings.salesPaused;
     counter.checked = settings.counterVisible;
     counterMin.value = String(settings.counterMin);
-    counterMin.disabled = !settings.counterVisible;
+    syncCounter();
+    markLast();
     dirty = false;
+  }
+
+  function syncCounter() {
+    $("counter-min-row").classList.toggle("is-off", !counter.checked);
   }
 
   function read(): Record<string, unknown> {
     const intOrNull = (input: HTMLInputElement) => (input.value.trim() === "" ? null : Number(input.value));
-    const stages = [...rows.children].map((row) => {
-      const r = row as HTMLElement;
+    const isLast = (index: number) => index === rows.children.length - 1;
+    const stages = [...rows.children].map((node, index) => {
+      const card = node as HTMLElement;
       return {
-        label: r.querySelector<HTMLInputElement>(".stage-name")!.value,
-        price: intOrNull(r.querySelector<HTMLInputElement>(".stage-price")!),
-        maxSold: intOrNull(r.querySelector<HTMLInputElement>(".stage-limit")!),
-        closed: r.querySelector<HTMLInputElement>("input[type=checkbox]")!.checked,
-        endsAt: r.dataset.endsAt ?? null,
+        label: card.querySelector<HTMLInputElement>(".stage-name")!.value,
+        price: intOrNull(card.querySelector<HTMLInputElement>(".stage-price")!),
+        maxSold: intOrNull(card.querySelector<HTMLInputElement>(".stage-limit")!),
+        // The switch is hidden on the final stage: never send a closed final price.
+        closed: !isLast(index) && card.querySelector<HTMLInputElement>(".stage-closed")!.checked,
+        endsAt: card.dataset.endsAt ?? null,
       };
     });
     return {
@@ -104,28 +177,23 @@ export function setupSettings({ selected, onSaved }: Options) {
     };
   }
 
-  function show(text: string, kind: "ok" | "error" | "warn" | "muted") {
-    message.textContent = text;
-    message.className = kind;
-    message.hidden = !text;
-  }
-
   function changed() {
     dirty = true;
-    counterMin.disabled = !counter.checked;
-    show("Cambios sin guardar", "muted");
+    syncCounter();
+    markLast();
+    showMessage("");
   }
 
-  rows.addEventListener("input", changed);
-  box.addEventListener("input", (event) => {
-    if (!rows.contains(event.target as Node)) changed();
-  });
+  $("settings-view").addEventListener("input", changed);
 
   $("stage-add").addEventListener("click", () => {
-    if (rows.children.length >= MAX_STAGES) return show(`Máximo ${MAX_STAGES} tandas`, "error");
-    rows.append(stageRow({ label: "", price: 0 }));
+    if (rows.children.length >= MAX_STAGES) return;
+    // New stages go before the final price.
+    const last = rows.lastElementChild;
+    const card = stageCard({ label: "", price: 0 });
+    rows.insertBefore(card, last);
     changed();
-    rows.querySelector<HTMLInputElement>(".stage-row:last-child .stage-name")!.focus();
+    card.querySelector<HTMLInputElement>(".stage-name")!.focus();
   });
 
   $("settings-reset").addEventListener("click", () => {
@@ -158,24 +226,16 @@ export function setupSettings({ selected, onSaved }: Options) {
     const otherFiesta = f.slug !== loadedFor;
     if (!force && !otherFiesta && (dirty || f.settingsVersion === baseVersion)) {
       if (dirty && f.settingsVersion !== baseVersion) {
-        show(`${f.settingsUpdatedBy ?? "Alguien"} cambió la configuración. Tocá "Descartar" para ver lo nuevo.`, "warn");
+        showMessage(`${f.settingsUpdatedBy ?? "Alguien"} cambió la configuración. Tocá "Descartar" para ver lo nuevo.`, "warn");
       }
       return;
     }
     loadedFor = f.slug;
     baseVersion = f.settingsVersion;
     fill(f.settings);
-    show("", "muted");
-    if (box.open) void loadHistory(f.slug);
+    showMessage("");
+    if (active) void loadHistory(f.slug);
   }
-
-  box.addEventListener("toggle", () => {
-    const f = selected();
-    if (box.open && f) {
-      load(f);
-      void loadHistory(f.slug);
-    }
-  });
 
   save.addEventListener("click", async () => {
     const f = selected();
@@ -188,31 +248,40 @@ export function setupSettings({ selected, onSaved }: Options) {
       );
       dirty = false;
       load(fiesta, true);
-      show(changes.length ? `Guardado: ${changes.join(" · ")}` : "No había cambios.", "ok");
+      toast(changes.length ? `Guardado ✓ ${changes.join(" · ")}` : "No había cambios.");
       onSaved(fiesta);
     } catch (e) {
-      show(e instanceof Error ? e.message : "Error", "error");
+      showMessage(e instanceof Error ? e.message : "Error", "error");
     } finally {
       save.disabled = false;
     }
   });
 
   return {
+    /** Ajustes tab shown or hidden. */
+    setActive(on: boolean) {
+      active = on;
+      const f = selected();
+      if (on && f) {
+        load(f);
+        void loadHistory(f.slug);
+      }
+      renderBar();
+    },
     /** Called after every stats refresh and fiesta change. */
     update() {
       const f = selected();
       if (!f) return;
       load(f);
-      const parts = [f.settings.salesPaused ? "⏸ Venta online pausada" : "Venta online abierta"];
-      parts.push(
+      const pill = $("status-pill");
+      pill.textContent = f.settings.salesPaused ? "Venta pausada" : "Venta abierta";
+      pill.classList.toggle("is-paused", f.settings.salesPaused);
+      $("s-public").textContent =
         f.publicSold !== null
-          ? `El público ve "${f.publicSold} vendidas"`
+          ? `La web muestra "${f.publicSold} vendidas"`
           : f.settings.counterVisible
-            ? `Contador visible desde ${f.settings.counterMin}`
-            : "Contador oculto",
-      );
-      $("s-public").textContent = parts.join(" · ");
-      $("s-public").classList.toggle("warn", f.settings.salesPaused);
+            ? `Contador en la web desde ${f.settings.counterMin} vendidas`
+            : "Contador oculto en la web";
     },
   };
 }
@@ -222,12 +291,12 @@ export function setupSettings({ selected, onSaved }: Options) {
 const dayLabel = new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", weekday: "short", day: "2-digit", month: "2-digit" });
 
 export function setupSales(selected: () => FiestaStats | undefined) {
-  const box = $<HTMLDetailsElement>("sales");
   const list = $("sales-days");
+  let active = false;
 
   async function load() {
     const f = selected();
-    if (!f || !box.open) return;
+    if (!f || !active) return;
     $<HTMLAnchorElement>("csv").href = `/api/admin/fiestas/${f.slug}/export`;
     list.replaceChildren(el("li", "muted", "Cargando…"));
     try {
@@ -257,10 +326,13 @@ export function setupSales(selected: () => FiestaStats | undefined) {
     }
   }
 
-  box.addEventListener("toggle", () => void load());
   $("sales-reload").addEventListener("click", () => void load());
   return {
-    /** Fiesta changed: reload only if open (this query reads every ticket of the fiesta). */
+    /** Números tab shown or hidden. The query reads every ticket of the fiesta: load on demand only. */
+    setActive(on: boolean) {
+      active = on;
+      void load();
+    },
     fiestaChanged: () => void load(),
   };
 }
