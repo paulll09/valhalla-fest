@@ -56,12 +56,16 @@ function json(data: unknown, status = 200, headers: Record<string, string> = {})
   });
 }
 
+/** "application/json" as the media type itself, not just somewhere in the header. */
+function isJson(request: Request): boolean {
+  const type = request.headers.get("content-type") ?? "";
+  return type.split(";")[0].trim().toLowerCase() === "application/json";
+}
+
 async function body(request: Request): Promise<Record<string, unknown>> {
   // Requiring JSON forces a CORS preflight for cross-site requests (CSRF defence,
   // on top of the SameSite=Strict cookie).
-  if (!request.headers.get("content-type")?.includes("application/json")) {
-    throw new HttpError(415, "Se esperaba JSON");
-  }
+  if (!isJson(request)) throw new HttpError(415, "Se esperaba JSON");
   try {
     const data = await request.json();
     if (data && typeof data === "object" && !Array.isArray(data)) return data as Record<string, unknown>;
@@ -507,9 +511,12 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       console.error(`Config: TOKEN_SECRET needs 32+ chars, ADMIN_PASSWORD ${MIN_PASSWORD_LENGTH}+ chars`);
       throw new HttpError(500, "El sistema no está configurado.");
     }
-    // Every write must be JSON: forces a CORS preflight for cross-site requests (CSRF defence).
-    if (request.method === "POST" && !request.headers.get("content-type")?.includes("application/json")) {
-      throw new HttpError(415, "Se esperaba JSON");
+    if (request.method === "POST") {
+      // Browsers send Origin on every cross-site POST: refuse other sites outright (CSRF defence).
+      const origin = request.headers.get("origin");
+      if (origin && origin !== url.origin) throw new HttpError(403, "Origen no permitido");
+      // Every write must be exactly JSON: forces a CORS preflight for cross-site requests.
+      if (!isJson(request)) throw new HttpError(415, "Se esperaba JSON");
     }
     const repo = createRepo(env.DB);
     let methodMismatch = false;

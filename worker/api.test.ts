@@ -76,8 +76,9 @@ async function resetDb(db: D1Database) {
   }
 }
 
-function call(path: string, init: { method?: string; body?: unknown; cookie?: string; ip?: string } = {}) {
+function call(path: string, init: { method?: string; body?: unknown; cookie?: string; ip?: string; origin?: string } = {}) {
   const headers: Record<string, string> = {};
+  if (init.origin) headers.origin = init.origin;
   if (init.body !== undefined) headers["content-type"] = "application/json";
   if (init.cookie) headers.cookie = init.cookie;
   if (init.ip) headers["cf-connecting-ip"] = init.ip;
@@ -754,4 +755,24 @@ describe("sold out (S14)", () => {
     await issue(cookie, "reyes-2027", "Ana Gómez", 1);
     expect((await price()).soldOut).toBe(true);
   }, 30_000);
+});
+
+describe("requests from other sites (S16)", () => {
+  it("refuses a write whose Origin is another site, and accepts this site", async () => {
+    const cookie = await login();
+    const evil = await call("/api/admin/orders", {
+      cookie,
+      origin: "https://evil.test",
+      body: { fiesta: "reyes-2027", buyer: "Juan Pérez", quantity: 1 },
+    });
+    expect(evil.status).toBe(403);
+    expect(await evil.json()).toEqual({ error: "Origen no permitido" });
+    expect((await reyesStats(cookie)).issued).toBe(0);
+    const own = await call("/api/admin/orders", {
+      cookie,
+      origin: BASE,
+      body: { fiesta: "reyes-2027", buyer: "Juan Pérez", quantity: 1 },
+    });
+    expect(own.status).toBe(201);
+  });
 });
