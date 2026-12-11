@@ -142,6 +142,15 @@ function pricing(stages: PriceStage[], sold: number, now: Date) {
   };
 }
 
+/** The change is already saved: a leftover file only costs storage, so never fail the request for it. */
+async function deleteOldFlyer(env: Env, key: string): Promise<void> {
+  try {
+    await env.FLYERS.delete(key);
+  } catch (error) {
+    console.error(`Flyer: could not delete old object ${key}`, error);
+  }
+}
+
 function flyerState(flyer: StoredFlyer | null) {
   return { uploaded: flyer !== null, updatedAt: flyer?.updatedAt ?? null, updatedBy: flyer?.updatedBy ?? null };
 }
@@ -317,7 +326,7 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
         await env.FLYERS.delete(key);
         throw error;
       }
-      if (previous) await env.FLYERS.delete(previous.key);
+      if (previous) await deleteOldFlyer(env, previous.key);
       return json({ flyer: flyerState(flyer) });
     },
   ],
@@ -330,7 +339,7 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
       const fiesta = findFiesta(params[0]);
       const previous = await repo.flyer(fiesta.slug);
       await repo.clearFlyer(fiesta.slug, session.name, Date.now());
-      if (previous) await env.FLYERS.delete(previous.key);
+      if (previous) await deleteOldFlyer(env, previous.key);
       return json({ flyer: flyerState(null) });
     },
   ],

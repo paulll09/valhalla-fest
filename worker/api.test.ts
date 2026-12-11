@@ -692,6 +692,22 @@ describe("flyer from the panel (S13)", () => {
     expect((await env.FLYERS.list()).objects).toHaveLength(1);
   });
 
+  it("keeps the new flyer when the old file cannot be deleted", async () => {
+    const cookie = await login();
+    await uploadFlyer(cookie, JPEG);
+    const real = env.FLYERS;
+    env.FLYERS = new Proxy(real, {
+      get: (target, prop) =>
+        prop === "delete" ? async () => { throw new Error("R2 down"); } : Reflect.get(target, prop).bind(target),
+    });
+    try {
+      expect((await uploadFlyer(cookie, PNG)).status).toBe(200);
+      expect((await call("/api/admin/fiestas/reyes-2027/flyer/reset", { cookie, body: {} })).status).toBe(200);
+    } finally {
+      env.FLYERS = real;
+    }
+  });
+
   it("goes back to the original flyer", async () => {
     const cookie = await login();
     await uploadFlyer(cookie, JPEG);

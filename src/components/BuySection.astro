@@ -35,7 +35,19 @@ const config = {
 
   <div class="flyer-box">
     <div class="flyer">
-      {image && <img src={image} alt={`Flyer de Valhalla ${fiesta.name}`} width="720" height="1280" decoding="async" />}
+      {
+        image && (
+          <img
+            src={image}
+            data-fallback={fiesta.flyer ?? fiesta.poster}
+            alt={`Flyer de Valhalla ${fiesta.name}`}
+            width="720"
+            height="1280"
+            decoding="async"
+            onerror="if (this.dataset.fallback && !this.src.endsWith(this.dataset.fallback)) this.src = this.dataset.fallback"
+          />
+        )
+      }
       <p class="date">
         <span>{weekday}</span>
         <b>{day} {month}</b>
