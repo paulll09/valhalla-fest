@@ -98,7 +98,7 @@ describe("purchase order", () => {
     expect(isValidQuantity("3")).toBe(false);
   });
 
-  it("builds the WhatsApp message with name, quantity, price and 4x3 total", () => {
+  it("builds the WhatsApp message with name, quantity, price and total (no promo)", () => {
     const text = orderMessage({
       fiestaName: "Navidad",
       dateLabel: "25 de diciembre",
@@ -109,12 +109,13 @@ describe("purchase order", () => {
     });
     expect(text).toContain("Valhalla Navidad (25 de diciembre)");
     expect(text).toContain("Nombre: Juan Pérez");
-    expect(text).toContain("Cantidad: 4 (promo 4x3: pago 3)");
+    expect(text).toContain("Cantidad: 4\n");
+    expect(text).not.toContain("4x3");
     expect(text).toMatch(/Preventa 2 · \$\s?10\.000 c\/u/);
-    expect(text).toMatch(/Total: \$\s?30\.000/);
+    expect(text).toMatch(/Total: \$\s?40\.000/);
   });
 
-  it("omits the promo note when no ticket is free", () => {
+  it("keeps the message for small orders", () => {
     const text = orderMessage({
       fiestaName: "Reyes",
       dateLabel: "6 de enero",

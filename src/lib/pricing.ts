@@ -1,15 +1,11 @@
 import type { PriceStage } from "./types";
 
-/** 4x3 promo applied per group of 4: 8 tickets pay 6. */
-export function ticketsToPay(quantity: number): number {
+/** Every ticket is paid at the stage price (no promo). */
+export function orderTotal(quantity: number, unitPrice: number): number {
   if (!Number.isInteger(quantity) || quantity < 1) {
     throw new RangeError(`Invalid ticket quantity: ${quantity}`);
   }
-  return quantity - Math.floor(quantity / 4);
-}
-
-export function orderTotal(quantity: number, unitPrice: number): number {
-  return ticketsToPay(quantity) * unitPrice;
+  return quantity * unitPrice;
 }
 
 function isActive(stage: PriceStage, sold: number, now: Date): boolean {

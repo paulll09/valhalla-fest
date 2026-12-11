@@ -474,7 +474,7 @@ const details = Object.fromEntries(
     const main = el("div", "item-main");
     main.append(el("strong", undefined, t.of > 1 ? `${t.buyer} (${t.seq}/${t.of})` : t.buyer));
     main.append(el("span", "state", label));
-    main.append(el("small", "muted", `Vendió ${t.issuedBy} · ${formatDateTime(t.issuedAt)}${t.price === 0 ? " · gratis 4x3" : ""}`));
+    main.append(el("small", "muted", `Vendió ${t.issuedBy} · ${formatDateTime(t.issuedAt)}${t.price === 0 ? " · gratis" : ""}`));
     li.append(main);
 
     const actions = el("div", "item-actions");

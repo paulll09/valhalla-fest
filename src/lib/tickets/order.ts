@@ -1,4 +1,4 @@
-import { formatPrice, orderTotal, ticketsToPay } from "../pricing";
+import { formatPrice, orderTotal } from "../pricing";
 
 export const MAX_TICKETS_PER_ORDER = 20;
 
@@ -31,12 +31,10 @@ export interface OrderRequest {
 }
 
 export function orderMessage(order: OrderRequest): string {
-  const paid = ticketsToPay(order.quantity);
-  const free = order.quantity - paid;
   const lines = [
     `¡Hola! Quiero entradas para Valhalla ${order.fiestaName} (${order.dateLabel}).`,
     `Nombre: ${order.buyer}`,
-    `Cantidad: ${order.quantity}${free > 0 ? ` (promo 4x3: pago ${paid})` : ""}`,
+    `Cantidad: ${order.quantity}`,
     `Precio: ${order.stageLabel} · ${formatPrice(order.unitPrice)} c/u`,
     `Total: ${formatPrice(orderTotal(order.quantity, order.unitPrice))}`,
     "¿Me pasás el alias para transferir?",

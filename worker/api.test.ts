@@ -177,17 +177,17 @@ describe("staff login (S3)", () => {
 });
 
 describe("issuing tickets (S2, S5)", () => {
-  it("creates one signed ticket per person with the issuer, 4x3 and stage price", async () => {
+  it("creates one signed ticket per person with the issuer and stage price, all paid", async () => {
     const cookie = await login("Ana");
     const { res, data } = await issue(cookie, "reyes-2027", "Juan Pérez", 4);
     expect(res.status).toBe(201);
-    expect(data.order).toMatchObject({ buyer: "Juan Pérez", quantity: 4, stage: "Preventa 1", unitPrice: 7000, total: 21000 });
+    expect(data.order).toMatchObject({ buyer: "Juan Pérez", quantity: 4, stage: "Preventa 1", unitPrice: 7000, total: 28000 });
     expect(data.tickets).toHaveLength(4);
     expect(data.tickets.map((t: any) => [t.seq, t.of, t.price])).toEqual([
       [1, 4, 7000],
       [2, 4, 7000],
       [3, 4, 7000],
-      [4, 4, 0],
+      [4, 4, 7000],
     ]);
     expect(data.tickets.every((t: any) => t.issuedBy === "Ana" && t.token.startsWith("VH1."))).toBe(true);
     expect(new Set(data.tickets.map((t: any) => t.token)).size).toBe(4);
@@ -295,7 +295,7 @@ describe("door scan (S4)", () => {
 describe("dashboard (S5)", () => {
   it("counts issued, entered, voided and revenue, and lists with search and filters", async () => {
     const cookie = await login("Ana");
-    const a = await issue(cookie, "reyes-2027", "Juan Pérez", 4); // 3 paid
+    const a = await issue(cookie, "reyes-2027", "Juan Pérez", 4);
     const b = await issue(cookie, "reyes-2027", "María López", 1);
     await call("/api/scan", { cookie, body: { fiesta: "reyes-2027", token: a.data.tickets[0].token } });
     await call(`/api/admin/tickets/${b.data.tickets[0].id}/void`, { cookie, body: {} });
@@ -305,7 +305,7 @@ describe("dashboard (S5)", () => {
 
     const stats = (await (await call("/api/admin/fiestas", { cookie })).json()) as any;
     const reyes = stats.fiestas.find((f: any) => f.slug === "reyes-2027");
-    expect(reyes).toMatchObject({ capacity: 400, issued: 4, used: 1, voided: 1, revenue: 21000, available: 396 });
+    expect(reyes).toMatchObject({ capacity: 400, issued: 4, used: 1, voided: 1, revenue: 28000, available: 396 });
 
     const list = async (query: string) =>
       ((await (await call(`/api/admin/tickets?fiesta=reyes-2027${query}`, { cookie })).json()) as any).tickets;
@@ -546,7 +546,7 @@ describe("sales per day (S5)", () => {
     const sales = (await (await call("/api/admin/fiestas/reyes-2027/sales", { cookie })).json()) as any;
     expect(sales.days).toEqual([
       { day: "2026-12-05", tickets: 1, revenue: 7000 },
-      { day: arDay(Date.now()), tickets: 4, revenue: 21000 },
+      { day: arDay(Date.now()), tickets: 4, revenue: 28000 },
     ]);
   });
 });

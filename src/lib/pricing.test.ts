@@ -4,7 +4,6 @@ import {
   isLowStock,
   nextStage,
   remainingInStage,
-  ticketsToPay,
   orderTotal,
 } from "./pricing";
 import type { PriceStage } from "./types";
@@ -15,28 +14,19 @@ const stages: PriceStage[] = [
   { label: "Puerta", price: 12000 },
 ];
 
-describe("ticketsToPay (4x3 per group of 4)", () => {
+describe("orderTotal (no promo: every ticket is paid)", () => {
   it.each([
-    [1, 1],
-    [3, 3],
-    [4, 3],
-    [7, 6],
-    [8, 6],
-    [12, 9],
-  ])("%i tickets -> pays %i", (qty, paid) => {
-    expect(ticketsToPay(qty)).toBe(paid);
+    [1, 8000],
+    [4, 32000],
+    [8, 64000],
+  ])("%i tickets -> %i", (qty, total) => {
+    expect(orderTotal(qty, 8000)).toBe(total);
   });
 
   it("rejects non-positive or fractional quantities", () => {
-    expect(() => ticketsToPay(0)).toThrow();
-    expect(() => ticketsToPay(-1)).toThrow();
-    expect(() => ticketsToPay(1.5)).toThrow();
-  });
-});
-
-describe("orderTotal", () => {
-  it("multiplies paid tickets by unit price", () => {
-    expect(orderTotal(8, 8000)).toBe(48000);
+    expect(() => orderTotal(0, 8000)).toThrow();
+    expect(() => orderTotal(-1, 8000)).toThrow();
+    expect(() => orderTotal(1.5, 8000)).toThrow();
   });
 });
 

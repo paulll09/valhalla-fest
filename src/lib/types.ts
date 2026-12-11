@@ -1,7 +1,7 @@
 export interface PriceStage {
   label: string;
   price: number;
-  /** Stage ends once this many tickets are sold (paid, including 4x3 free tickets). */
+  /** Stage ends once this many tickets are sold. */
   maxSold?: number;
   /** Stage ends at this ISO date-time. */
   endsAt?: string;

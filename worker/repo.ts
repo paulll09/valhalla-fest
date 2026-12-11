@@ -117,8 +117,6 @@ export function createRepo(db: D1Database) {
           ),
         ...order.ticketIds.map((id, index) => {
           const seq = index + 1;
-          // 4x3: every fourth ticket of the order is free.
-          const price = seq % 4 === 0 ? 0 : order.unitPrice;
           return insertTicket.bind(
             id,
             order.id,
@@ -126,7 +124,7 @@ export function createRepo(db: D1Database) {
             order.buyer,
             seq,
             order.quantity,
-            price,
+            order.unitPrice,
             order.issuedBy,
             order.createdAt,
           );
