@@ -30,7 +30,6 @@ const config = {
 <section class="buy snap" id="fechas" aria-labelledby="fechas-title">
   <header class="top">
     <h2 id="fechas-title">Próxima fecha</h2>
-    <p>Valhalla {fiesta.name}</p>
   </header>
 
   <div class="flyer-box">
@@ -124,10 +123,10 @@ const config = {
       // Real numbers only, and only what the owner chose to show.
       const badge = $("badge");
       if (live.remaining !== null && live.remaining > 0) {
-        badge.innerHTML = `<b>${live.remaining}</b><span>Entradas quedan<small>a este precio</small></span>`;
+        badge.innerHTML = `Quedan <b>${live.remaining}</b><span class="tail">a este precio</span>`;
         badge.hidden = false;
       } else if (live.sold !== null) {
-        badge.innerHTML = `<b>${live.sold}</b><span>Entradas<small>ya vendidas</small></span>`;
+        badge.innerHTML = `<b>${live.sold}</b> entradas vendidas`;
         badge.hidden = false;
       } else {
         badge.hidden = true;
@@ -198,10 +197,6 @@ const config = {
   h2 {
     font-size: clamp(1.5rem, 7vw, 2rem);
   }
-  .top p {
-    color: var(--color-muted);
-    font-size: 0.85rem;
-  }
 
   .flyer-box {
     flex: 1;
@@ -226,42 +221,58 @@ const config = {
     border-radius: inherit;
   }
 
-  /* Bottom strip of the flyer: big number on the left, what it means on the right. */
+  /* Same glass pill as the date, at the bottom of the flyer, with a live red dot. */
   .badge {
     position: absolute;
-    inset: auto 0 0;
+    bottom: 0.7rem;
+    left: 50%;
+    translate: -50% 0;
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 0.6rem;
-    padding: 2.2rem 0.9rem 0.8rem;
-    border-radius: 0 0 20px 20px;
-    background: linear-gradient(to top, rgb(10 10 10 / 0.95) 35%, transparent);
-    line-height: 1.05;
+    gap: 0.45rem;
+    white-space: nowrap;
+    padding: 0.4rem 0.9rem 0.4rem 0.75rem;
+    border-radius: var(--radius-pill);
+    background: rgb(10 10 10 / 0.6);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgb(255 255 255 / 0.22);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+    text-transform: uppercase;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    color: rgb(255 255 255 / 0.85);
   }
   .badge[hidden] {
     display: none;
   }
+  .badge::before {
+    content: "";
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background: #e5243b;
+    box-shadow: 0 0 0 0 rgb(229 36 59 / 0.6);
+    animation: pulse 1.6s infinite;
+  }
   .badge :global(b) {
-    font-size: 2.4rem;
+    font-size: 1rem;
     font-style: italic;
     font-weight: 900;
-    line-height: 0.9;
+    letter-spacing: 0.02em;
     color: #fff;
   }
-  .badge :global(span) {
-    display: grid;
-    padding-left: 0.6rem;
-    border-left: 2px solid #e5243b;
-    text-transform: uppercase;
-    font-size: 0.8rem;
-    font-weight: 800;
-    letter-spacing: 0.06em;
+  @keyframes pulse {
+    70% {
+      box-shadow: 0 0 0 0.45rem rgb(229 36 59 / 0);
+    }
+    100% {
+      box-shadow: 0 0 0 0 rgb(229 36 59 / 0);
+    }
   }
-  .badge :global(small) {
-    font-size: 0.68rem;
-    font-weight: 500;
-    color: rgb(255 255 255 / 0.7);
+  @media (prefers-reduced-motion: reduce) {
+    .badge::before {
+      animation: none;
+    }
   }
 
   /* Date pill centered at the top of the flyer: weekday · DAY MONTH · time. */
@@ -313,15 +324,21 @@ const config = {
     .date b + span {
       padding-left: 0.35rem;
     }
-    .badge :global(b) {
-      font-size: 1.9rem;
-    }
-    .badge :global(span) {
-      font-size: 0.68rem;
-      letter-spacing: 0.03em;
-    }
-    .badge :global(small) {
+    .badge {
+      gap: 0.3rem;
+      padding: 0.3rem 0.6rem 0.3rem 0.5rem;
       font-size: 0.6rem;
+      letter-spacing: 0.01em;
+    }
+    .badge :global(b) {
+      font-size: 0.85rem;
+    }
+  }
+
+  /* Very narrow flyer (small Android): keep just "Quedan 198". */
+  @container (max-width: 11.5rem) {
+    .badge :global(.tail) {
+      display: none;
     }
   }
 
