@@ -2,11 +2,9 @@
 // "Próxima fecha" with the purchase built in: flyer, live price, name, quantity and the
 // WhatsApp order, all in one phone screen (no scroll). Prices come live from /api/precio.
 import type { Fiesta } from "../lib/types";
-import SpotifyPlayer from "./SpotifyPlayer.astro";
 import { site } from "../data/site";
 import { dayMonth, shortDate, timeOfDay } from "../lib/dates";
 import { currentStage, formatPrice } from "../lib/pricing";
-import { spotifyEmbedUrl } from "../lib/spotify";
 
 interface Props {
   fiesta: Fiesta;
@@ -16,7 +14,9 @@ const { day, month } = shortDate(fiesta.startsAt);
 // Build-time price, replaced by the live one (sales and owner settings) as soon as the page loads.
 const stage = currentStage(fiesta.stages, 0);
 const image = fiesta.flyer ?? fiesta.poster;
-const hasSong = Boolean(spotifyEmbedUrl(fiesta.song?.spotify));
+const weekday = new Intl.DateTimeFormat("es-AR", { timeZone: site.timeZone, weekday: "short" })
+  .format(new Date(fiesta.startsAt))
+  .replace(".", "");
 const config = {
   slug: fiesta.slug,
   name: fiesta.name,
@@ -30,28 +30,19 @@ const config = {
 <section class="buy snap" id="fechas" aria-labelledby="fechas-title">
   <header class="top">
     <h2 id="fechas-title">Próxima fecha</h2>
-    <p>{fiesta.name} · {day} {month} · {timeOfDay(fiesta.startsAt)}</p>
+    <p>Valhalla {fiesta.name}</p>
   </header>
 
   <div class="flyer-box">
     <div class="flyer">
       {image && <img src={image} alt={`Flyer de Valhalla ${fiesta.name}`} width="720" height="1280" decoding="async" />}
-      {
-        hasSong && (
-          <button class="music" type="button" id="music-toggle" aria-expanded="false" aria-controls="music">
-            <i aria-hidden="true">▶</i>La previa
-          </button>
-        )
-      }
+      <p class="date">
+        <span>{weekday}</span>
+        <b>{day} {month}</b>
+        <span>{timeOfDay(fiesta.startsAt)} hs</span>
+      </p>
       <p class="badge" id="badge" hidden></p>
     </div>
-    {
-      hasSong && (
-        <div class="music-pop" id="music" hidden>
-          <SpotifyPlayer song={fiesta.song} />
-        </div>
-      )
-    }
   </div>
 
   <form class="card" id="buy" novalidate data-config={JSON.stringify(config)}>
@@ -133,10 +124,10 @@ const config = {
       // Real numbers only, and only what the owner chose to show.
       const badge = $("badge");
       if (live.remaining !== null && live.remaining > 0) {
-        badge.innerHTML = `Quedan <b>${live.remaining}</b> a este precio`;
+        badge.innerHTML = `<b>${live.remaining}</b><span>Entradas quedan<small>a este precio</small></span>`;
         badge.hidden = false;
       } else if (live.sold !== null) {
-        badge.innerHTML = `<b>${live.sold}</b> entradas vendidas`;
+        badge.innerHTML = `<b>${live.sold}</b><span>Entradas<small>ya vendidas</small></span>`;
         badge.hidden = false;
       } else {
         badge.hidden = true;
@@ -181,18 +172,6 @@ const config = {
       .catch(() => {});
     render();
 
-    // Music: a chip over the flyer opens the Spotify player.
-    const toggle = document.getElementById("music-toggle");
-    const pop = document.getElementById("music");
-    if (toggle && pop) {
-      toggle.addEventListener("click", () => {
-        const open = pop.hidden;
-        pop.hidden = !open;
-        toggle.setAttribute("aria-expanded", String(open));
-        const frame = pop.querySelector<HTMLIFrameElement>("iframe[data-src]");
-        if (open && frame && !frame.src) frame.src = frame.dataset.src!;
-      });
-    }
   }
 </script>
 
@@ -230,13 +209,13 @@ const config = {
     position: relative;
     display: flex;
     justify-content: center;
-    padding-bottom: 0.9rem;
   }
   .flyer {
     position: relative;
     height: 100%;
     max-width: 100%;
     aspect-ratio: 941 / 1670;
+    container-type: size;
     border-radius: 20px;
     background: var(--color-surface);
   }
@@ -247,93 +226,103 @@ const config = {
     border-radius: inherit;
   }
 
+  /* Bottom strip of the flyer: big number on the left, what it means on the right. */
   .badge {
     position: absolute;
-    left: 50%;
-    bottom: -0.9rem;
-    translate: -50% 0;
-    display: inline-flex;
+    inset: auto 0 0;
+    display: flex;
     align-items: center;
-    gap: 0.45rem;
-    white-space: nowrap;
-    background: #e5243b;
-    color: #fff;
-    border-radius: var(--radius-pill);
-    padding: 0.4rem 0.95rem;
-    font-style: italic;
-    font-weight: 800;
-    font-size: 0.9rem;
-    text-transform: uppercase;
-    box-shadow: 0 6px 20px rgb(229 36 59 / 0.4);
+    justify-content: center;
+    gap: 0.6rem;
+    padding: 2.2rem 0.9rem 0.8rem;
+    border-radius: 0 0 20px 20px;
+    background: linear-gradient(to top, rgb(10 10 10 / 0.95) 35%, transparent);
+    line-height: 1.05;
   }
   .badge[hidden] {
     display: none;
   }
-  .badge::before {
-    content: "";
-    width: 0.45rem;
-    height: 0.45rem;
-    border-radius: 50%;
-    background: #fff;
-    animation: blink 1.2s infinite;
-  }
   .badge :global(b) {
-    font-size: 1.2rem;
+    font-size: 2.4rem;
+    font-style: italic;
+    font-weight: 900;
+    line-height: 0.9;
+    color: #fff;
   }
-  @keyframes blink {
-    50% {
-      opacity: 0.2;
-    }
+  .badge :global(span) {
+    display: grid;
+    padding-left: 0.6rem;
+    border-left: 2px solid #e5243b;
+    text-transform: uppercase;
+    font-size: 0.8rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
   }
-  @media (prefers-reduced-motion: reduce) {
-    .badge::before {
-      animation: none;
-    }
+  .badge :global(small) {
+    font-size: 0.68rem;
+    font-weight: 500;
+    color: rgb(255 255 255 / 0.7);
   }
 
-  .music {
+  /* Date pill centered at the top of the flyer: weekday · DAY MONTH · time. */
+  .date {
     position: absolute;
-    top: 0.5rem;
-    left: 0.5rem;
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    font: inherit;
-    font-size: 0.75rem;
-    color: #fff;
-    background: rgb(10 10 10 / 0.6);
-    backdrop-filter: blur(6px);
-    border: 1px solid rgb(255 255 255 / 0.2);
-    border-radius: var(--radius-pill);
-    padding: 0.25rem 0.7rem 0.25rem 0.25rem;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .music i {
-    width: 1.55rem;
-    height: 1.55rem;
-    border-radius: 50%;
-    background: #1ed760;
-    color: #000;
-    display: grid;
-    place-items: center;
-    font-style: normal;
-    font-size: 0.65rem;
-  }
-  .music-pop {
-    position: absolute;
-    top: 2.9rem;
+    top: 0.6rem;
     left: 50%;
     translate: -50% 0;
-    width: min(100%, 22rem);
-    padding: 0.7rem;
-    border-radius: 18px;
-    background: rgb(10 10 10 / 0.92);
-    border: 1px solid rgb(255 255 255 / 0.15);
-    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    white-space: nowrap;
+    padding: 0.35rem 0.9rem;
+    border-radius: var(--radius-pill);
+    background: rgb(10 10 10 / 0.6);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgb(255 255 255 / 0.22);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+    text-transform: uppercase;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    color: rgb(255 255 255 / 0.85);
   }
-  .music-pop[hidden] {
-    display: none;
+  .date b {
+    font-size: 1rem;
+    font-style: italic;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    color: #fff;
+  }
+  .date span + b,
+  .date b + span {
+    padding-left: 0.5rem;
+    border-left: 1px solid rgb(255 255 255 / 0.3);
+  }
+
+  /* Short phones give a narrow flyer: tighter date pill and tickets-left strip. */
+  @container (max-width: 15rem) {
+    .date {
+      gap: 0.35rem;
+      padding: 0.3rem 0.65rem;
+      font-size: 0.62rem;
+      letter-spacing: 0.04em;
+    }
+    .date b {
+      font-size: 0.85rem;
+    }
+    .date span + b,
+    .date b + span {
+      padding-left: 0.35rem;
+    }
+    .badge :global(b) {
+      font-size: 1.9rem;
+    }
+    .badge :global(span) {
+      font-size: 0.68rem;
+      letter-spacing: 0.03em;
+    }
+    .badge :global(small) {
+      font-size: 0.6rem;
+    }
   }
 
   .card {
@@ -432,13 +421,8 @@ const config = {
     border: 0;
     width: 100%;
     cursor: pointer;
-    background: #25d366;
-    color: #04210f;
     font-size: 0.95rem;
     padding: 0.9rem 1rem;
-  }
-  .submit:hover {
-    background: #22c35e;
   }
   .submit:disabled {
     opacity: 0.5;
