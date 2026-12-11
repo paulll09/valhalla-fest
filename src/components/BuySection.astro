@@ -1,0 +1,455 @@
+---
+// "Próxima fecha" with the purchase built in: flyer, live price, name, quantity and the
+// WhatsApp order, all in one phone screen (no scroll). Prices come live from /api/precio.
+import type { Fiesta } from "../lib/types";
+import SpotifyPlayer from "./SpotifyPlayer.astro";
+import { site } from "../data/site";
+import { dayMonth, shortDate, timeOfDay } from "../lib/dates";
+import { currentStage, formatPrice } from "../lib/pricing";
+import { spotifyEmbedUrl } from "../lib/spotify";
+
+interface Props {
+  fiesta: Fiesta;
+}
+const { fiesta } = Astro.props;
+const { day, month } = shortDate(fiesta.startsAt);
+// Build-time price, replaced by the live one (sales and owner settings) as soon as the page loads.
+const stage = currentStage(fiesta.stages, 0);
+const image = fiesta.flyer ?? fiesta.poster;
+const hasSong = Boolean(spotifyEmbedUrl(fiesta.song?.spotify));
+const config = {
+  slug: fiesta.slug,
+  name: fiesta.name,
+  dateLabel: dayMonth(fiesta.startsAt),
+  phone: site.whatsappGeneral,
+  stage: stage.label,
+  price: stage.price,
+};
+---
+
+<section class="buy snap" id="fechas" aria-labelledby="fechas-title">
+  <header class="top">
+    <h2 id="fechas-title">Próxima fecha</h2>
+    <p>{fiesta.name} · {day} {month} · {timeOfDay(fiesta.startsAt)}</p>
+  </header>
+
+  <div class="flyer-box">
+    <div class="flyer">
+      {image && <img src={image} alt={`Flyer de Valhalla ${fiesta.name}`} width="720" height="1280" decoding="async" />}
+      {
+        hasSong && (
+          <button class="music" type="button" id="music-toggle" aria-expanded="false" aria-controls="music">
+            <i aria-hidden="true">▶</i>La previa
+          </button>
+        )
+      }
+      <p class="badge" id="badge" hidden></p>
+    </div>
+    {
+      hasSong && (
+        <div class="music-pop" id="music" hidden>
+          <SpotifyPlayer song={fiesta.song} />
+        </div>
+      )
+    }
+  </div>
+
+  <form class="card" id="buy" novalidate data-config={JSON.stringify(config)}>
+    <div class="prices">
+      <div>
+        <span id="stage">{stage.label}</span>
+        <strong id="unit">{formatPrice(stage.price)}</strong>
+      </div>
+      <p class="next" id="next" hidden>Próxima tanda<b id="next-price"></b></p>
+    </div>
+    <label class="sr-only" for="buyer">Nombre y apellido</label>
+    <input
+      id="buyer"
+      name="buyer"
+      autocomplete="name"
+      autocapitalize="words"
+      enterkeyhint="done"
+      maxlength="60"
+      placeholder="Tu nombre y apellido"
+      required
+    />
+    <p class="error" id="buyer-error" hidden>Escribí tu nombre y apellido.</p>
+    <div class="qty">
+      <span id="qty-label">Entradas</span>
+      <div class="stepper" role="group" aria-labelledby="qty-label">
+        <button type="button" data-step="-1" aria-label="Una entrada menos">−</button>
+        <output id="qty" aria-live="polite">1</output>
+        <button type="button" data-step="1" aria-label="Una entrada más">+</button>
+      </div>
+    </div>
+    <p class="paused" id="paused" hidden>La venta online está pausada por el momento.</p>
+    <button class="btn submit" type="submit" id="submit">Pedir 1 por WhatsApp · {formatPrice(stage.price)}</button>
+  </form>
+</section>
+
+<script>
+  import { formatPrice, orderTotal } from "../lib/pricing";
+  import { cleanBuyerName, MAX_TICKETS_PER_ORDER, orderMessage, whatsappUrl } from "../lib/tickets/order";
+
+  interface Live {
+    stage: string;
+    price: number;
+    remaining: number | null;
+    nextStage: { label: string; price: number } | null;
+    paused: boolean;
+    sold: number | null;
+  }
+
+  const form = document.querySelector<HTMLFormElement>("#buy");
+  if (form) {
+    const config = JSON.parse(form.dataset.config!) as {
+      slug: string;
+      name: string;
+      dateLabel: string;
+      phone: string;
+      stage: string;
+      price: number;
+    };
+    const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+    const buyer = $<HTMLInputElement>("buyer");
+    let quantity = 1;
+    let paused = false;
+
+    function render() {
+      $("qty").textContent = String(quantity);
+      $("stage").textContent = config.stage;
+      $("unit").textContent = formatPrice(config.price);
+      $("submit").textContent = `Pedir ${quantity} por WhatsApp · ${formatPrice(orderTotal(quantity, config.price))}`;
+    }
+
+    function renderLive(live: Live) {
+      config.stage = live.stage;
+      config.price = live.price;
+      paused = live.paused;
+      $("paused").hidden = !paused;
+      $<HTMLButtonElement>("submit").disabled = paused;
+      $("next").hidden = !live.nextStage;
+      if (live.nextStage) $("next-price").textContent = formatPrice(live.nextStage.price);
+      // Real numbers only, and only what the owner chose to show.
+      const badge = $("badge");
+      if (live.remaining !== null && live.remaining > 0) {
+        badge.innerHTML = `Quedan <b>${live.remaining}</b> a este precio`;
+        badge.hidden = false;
+      } else if (live.sold !== null) {
+        badge.innerHTML = `<b>${live.sold}</b> entradas vendidas`;
+        badge.hidden = false;
+      } else {
+        badge.hidden = true;
+      }
+      render();
+    }
+
+    form.querySelectorAll<HTMLButtonElement>("[data-step]").forEach((button) =>
+      button.addEventListener("click", () => {
+        quantity = Math.min(Math.max(quantity + Number(button.dataset.step), 1), MAX_TICKETS_PER_ORDER);
+        render();
+      }),
+    );
+
+    buyer.addEventListener("input", () => {
+      if (cleanBuyerName(buyer.value)) $("buyer-error").hidden = true;
+    });
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (paused) return;
+      const name = cleanBuyerName(buyer.value);
+      if (!name) {
+        $("buyer-error").hidden = false;
+        buyer.focus();
+        return;
+      }
+      const text = orderMessage({
+        fiestaName: config.name,
+        dateLabel: config.dateLabel,
+        buyer: name,
+        quantity,
+        stageLabel: config.stage,
+        unitPrice: config.price,
+      });
+      window.location.href = whatsappUrl(config.phone, text);
+    });
+
+    fetch(`/api/precio/${config.slug}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((live: Live | null) => live && renderLive(live))
+      .catch(() => {});
+    render();
+
+    // Music: a chip over the flyer opens the Spotify player.
+    const toggle = document.getElementById("music-toggle");
+    const pop = document.getElementById("music");
+    if (toggle && pop) {
+      toggle.addEventListener("click", () => {
+        const open = pop.hidden;
+        pop.hidden = !open;
+        toggle.setAttribute("aria-expanded", String(open));
+        const frame = pop.querySelector<HTMLIFrameElement>("iframe[data-src]");
+        if (open && frame && !frame.src) frame.src = frame.dataset.src!;
+      });
+    }
+  }
+</script>
+
+<style>
+  /* Exactly one phone screen: the flyer takes whatever height the purchase leaves. */
+  .buy {
+    height: 100svh;
+    min-height: 34rem;
+    max-width: 30rem;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    /* Top: room for the fixed menu button on the right (it ends ~85px from the top). */
+    padding: 1.6rem 1rem 1rem;
+  }
+  .top {
+    min-height: 3.6rem;
+    padding-right: 5rem;
+    display: grid;
+    align-content: center;
+    gap: 0.15rem;
+  }
+  h2 {
+    font-size: clamp(1.5rem, 7vw, 2rem);
+  }
+  .top p {
+    color: var(--color-muted);
+    font-size: 0.85rem;
+  }
+
+  .flyer-box {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    padding-bottom: 0.9rem;
+  }
+  .flyer {
+    position: relative;
+    height: 100%;
+    max-width: 100%;
+    aspect-ratio: 941 / 1670;
+    border-radius: 20px;
+    background: var(--color-surface);
+  }
+  .flyer img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+  }
+
+  .badge {
+    position: absolute;
+    left: 50%;
+    bottom: -0.9rem;
+    translate: -50% 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    white-space: nowrap;
+    background: #e5243b;
+    color: #fff;
+    border-radius: var(--radius-pill);
+    padding: 0.4rem 0.95rem;
+    font-style: italic;
+    font-weight: 800;
+    font-size: 0.9rem;
+    text-transform: uppercase;
+    box-shadow: 0 6px 20px rgb(229 36 59 / 0.4);
+  }
+  .badge[hidden] {
+    display: none;
+  }
+  .badge::before {
+    content: "";
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background: #fff;
+    animation: blink 1.2s infinite;
+  }
+  .badge :global(b) {
+    font-size: 1.2rem;
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0.2;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .badge::before {
+      animation: none;
+    }
+  }
+
+  .music {
+    position: absolute;
+    top: 0.5rem;
+    left: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font: inherit;
+    font-size: 0.75rem;
+    color: #fff;
+    background: rgb(10 10 10 / 0.6);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgb(255 255 255 / 0.2);
+    border-radius: var(--radius-pill);
+    padding: 0.25rem 0.7rem 0.25rem 0.25rem;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .music i {
+    width: 1.55rem;
+    height: 1.55rem;
+    border-radius: 50%;
+    background: #1ed760;
+    color: #000;
+    display: grid;
+    place-items: center;
+    font-style: normal;
+    font-size: 0.65rem;
+  }
+  .music-pop {
+    position: absolute;
+    top: 2.9rem;
+    left: 50%;
+    translate: -50% 0;
+    width: min(100%, 22rem);
+    padding: 0.7rem;
+    border-radius: 18px;
+    background: rgb(10 10 10 / 0.92);
+    border: 1px solid rgb(255 255 255 / 0.15);
+    z-index: 3;
+  }
+  .music-pop[hidden] {
+    display: none;
+  }
+
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 22px;
+    padding: 0.8rem 0.9rem 0.9rem;
+    display: grid;
+    gap: 0.6rem;
+  }
+  .prices {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 0.5rem;
+    white-space: nowrap;
+  }
+  .prices > div {
+    display: grid;
+  }
+  .prices span {
+    font-size: 0.75rem;
+    color: var(--color-muted);
+  }
+  .prices strong {
+    font-size: 1.8rem;
+    font-style: italic;
+    font-weight: 900;
+    line-height: 1;
+  }
+  .next {
+    text-align: right;
+    color: #ffd27a;
+    font-size: 0.75rem;
+  }
+  .next[hidden] {
+    display: none;
+  }
+  .next b {
+    display: block;
+    font-size: 1.05rem;
+  }
+  input {
+    font: inherit;
+    font-size: 1rem;
+    color: var(--color-text);
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    padding: 0.7rem 0.9rem;
+    width: 100%;
+  }
+  .error {
+    color: #ff8a8a;
+    font-size: 0.85rem;
+  }
+  .error[hidden],
+  .paused[hidden] {
+    display: none;
+  }
+  .qty {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 500;
+  }
+  .stepper {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .stepper button {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    border: 0;
+    background: var(--color-text);
+    color: var(--color-bg);
+    font-size: 1.25rem;
+    cursor: pointer;
+  }
+  .stepper output {
+    min-width: 1.4rem;
+    text-align: center;
+    font-size: 1.4rem;
+    font-style: italic;
+    font-weight: 900;
+  }
+  .paused {
+    text-align: center;
+    font-weight: 700;
+    color: #ffd27a;
+    font-size: 0.9rem;
+  }
+  .submit {
+    border: 0;
+    width: 100%;
+    cursor: pointer;
+    background: #25d366;
+    color: #04210f;
+    font-size: 0.95rem;
+    padding: 0.9rem 1rem;
+  }
+  .submit:hover {
+    background: #22c35e;
+  }
+  .submit:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+</style>

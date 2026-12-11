@@ -3,6 +3,7 @@ import Layout from "../layouts/Layout.astro";
 import Header from "../components/Header.astro";
 import Hero from "../components/Hero.astro";
 import NextDate from "../components/NextDate.astro";
+import BuySection from "../components/BuySection.astro";
 import GallerySection from "../components/GallerySection.astro";
 import Location from "../components/Location.astro";
 import Footer from "../components/Footer.astro";
@@ -20,7 +21,8 @@ const [nextFiesta] = upcomingFiestas();
       text="Buena música, tu gente y una fiesta que se vive una sola vez. Te esperamos en Las Lomitas."
     />
   </div>
-  <NextDate fiesta={nextFiesta} teaser={teasers[0]} />
+  {/* A teaser ("se viene") takes the section; otherwise tickets are bought right here. */}
+  {teasers[0] || !nextFiesta ? <NextDate fiesta={nextFiesta} teaser={teasers[0]} /> : <BuySection fiesta={nextFiesta} />}
   <GallerySection />
   <section class="last snap">
     <Location />

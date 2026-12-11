@@ -5,8 +5,9 @@ Built with Astro (static pages) and a Cloudflare Worker with D1, all on Cloudfla
 
 ## How tickets work
 
-1. **Buyer** opens `/comprar/<fiesta>`, enters their full name and the number of tickets, and taps
-   **Pedir por WhatsApp**. WhatsApp opens with the order, the price and the total (4x3 promo included).
+1. **Buyer** opens the home section **Próxima fecha** (`/#fechas`; old `/comprar/<fiesta>` links redirect
+   there), enters their full name and the number of tickets, and taps **Pedir N por WhatsApp**. WhatsApp
+   opens with the order, the price and the total (every ticket at the current stage price).
 2. **Staff** sends the bank alias, checks the transfer, then opens `/admin`, types the name and quantity
    and taps **Generar entradas**. One PNG per ticket is created (QR + name + "Entrada 1 de 4").
    **Enviar por WhatsApp** opens the phone's share sheet (on computers, the PNGs are downloaded).
@@ -21,11 +22,13 @@ by hand (unreadable QR: check the ID) or voided.
 
 - **Precios y venta**: edit each price stage (name, price, and "Hasta", the total tickets sold at which it ends),
   add or remove stages, mark a stage **Agotada** to end it now, pause online sales, and show the real number of
-  tickets sold on the purchase page from a minimum you choose. The last stage is the final price and cannot be
+  tickets sold on the home purchase section from a minimum you choose. **Mostrar cuántas quedan** shows a red
+  "Quedan N a este precio" badge (stages with a limit only) and **Mostrar precio de la próxima tanda** shows the
+  next price; both are only sent to the public page when turned on. The last stage is the final price and cannot be
   closed. Every change is saved with who made it (**Historial**). If two people edit at once, the second save is
   refused so nobody overwrites the other. Tickets already sold keep their price. The purchase page picks up changes
   within a minute.
-- Pausing only stops new WhatsApp requests from the purchase page; staff can still issue tickets for transfers
+- Pausing only stops new WhatsApp requests from the home purchase section; staff can still issue tickets for transfers
   already confirmed.
 - **Ventas por día**: tickets sold per day (Argentina time) and **Descargar lista (CSV)** with every ticket, its
   seller and its state, ready for Excel or Google Sheets.

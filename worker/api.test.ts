@@ -1,8 +1,41 @@
 // Integration tests: the real API handler against a local D1 (SQLite via wrangler's miniflare).
 import { readdirSync, readFileSync } from "node:fs";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import { handleApi, type Env } from "./index";
+
+// Fixed fiestas: tests must not change when the real event data in src/data/fiestas.ts does.
+vi.mock("../src/data/fiestas", () => {
+  const base = { venue: "Salón", town: "Pueblo", djs: [], faq: [] };
+  return {
+    fiestas: [
+      {
+        ...base,
+        slug: "ano-nuevo-2027",
+        name: "Año Nuevo",
+        startsAt: "2027-01-01T01:30:00-03:00",
+        capacity: 800,
+        lowStockThreshold: 80,
+        stages: [
+          { label: "Preventa 1", price: 9000, maxSold: 250 },
+          { label: "Puerta", price: 14000 },
+        ],
+      },
+      {
+        ...base,
+        slug: "reyes-2027",
+        name: "Reyes",
+        startsAt: "2027-01-06T00:30:00-03:00",
+        capacity: 400,
+        lowStockThreshold: 40,
+        stages: [
+          { label: "Preventa 1", price: 7000, maxSold: 150 },
+          { label: "Puerta", price: 10000 },
+        ],
+      },
+    ],
+  };
+});
 
 const SECRET = "integration-secret-with-32-plus-characters";
 const PASSWORD = "clave-de-prueba";

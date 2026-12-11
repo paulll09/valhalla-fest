@@ -1,6 +1,7 @@
 import type { Fiesta } from "../lib/types";
 
-// Sample data used while designing. It will be replaced by the D1 database.
+// The fiesta on sale. One at a time: when it ends, the next one is added here.
+// Prices and limits below are the starting point; the owner edits them from /admin.
 export const fiestas: Fiesta[] = [
   {
     slug: "navidad-2026",
@@ -12,8 +13,16 @@ export const fiestas: Fiesta[] = [
     mapsUrl: "https://maps.app.goo.gl/TfMzk2Fx4z78P4CX6",
     video: "/media/hero-4598.mp4",
     poster: "/media/hero-4598.webp",
+    // Placeholder until the final Navidad flyer arrives.
+    flyer: "/media/flyers/mary-x-vall-teaser.webp",
+    song: {
+      // Single "PANTI Y COLALE ✘ SEXY CHICK" (album 61Z2WQmTegTGJcD8htzL9l), linked by its only track.
+      spotify: "https://open.spotify.com/track/60X1mXSIrf8oPeRFtf3cWj",
+      title: "Panti y Colale ✘ Sexy Chick",
+      artist: "Saanti DJ",
+      cover: "/media/covers/panti-sexy-chick.jpg",
+    },
     capacity: 600,
-    sold: 563,
     lowStockThreshold: 60,
     stages: [
       { label: "Preventa 1", price: 8000, maxSold: 200 },
@@ -23,46 +32,8 @@ export const fiestas: Fiesta[] = [
     djs: [{ name: "DJ Invitado" }, { name: "DJ Residente" }],
     faq: [
       { question: "¿Desde qué edad se puede entrar?", answer: "Mayores de 18, con DNI." },
-      { question: "¿Cómo recibo mi entrada?", answer: "Quedás en la lista con tu nombre." },
+      { question: "¿Cómo recibo mi entrada?", answer: "Te la mandamos por WhatsApp con un QR." },
     ],
-  },
-  {
-    slug: "ano-nuevo-2027",
-    name: "Año Nuevo",
-    tagline: "Arrancá el 2027 en Valhalla",
-    startsAt: "2027-01-01T01:30:00-03:00",
-    venue: "Salón Mary's Hall",
-    town: "Las Lomitas",
-    mapsUrl: "https://maps.app.goo.gl/TfMzk2Fx4z78P4CX6",
-    video: "/media/hero-4600.mp4",
-    poster: "/media/hero-4600.jpg",
-    capacity: 800,
-    sold: 120,
-    lowStockThreshold: 80,
-    stages: [
-      { label: "Preventa 1", price: 9000, maxSold: 250 },
-      { label: "Preventa 2", price: 11000, maxSold: 800 },
-      { label: "Puerta", price: 14000 },
-    ],
-    djs: [{ name: "DJ Invitado" }],
-    faq: [],
-  },
-  {
-    slug: "reyes-2027",
-    name: "Reyes",
-    startsAt: "2027-01-06T00:30:00-03:00",
-    venue: "Salón Mary's Hall",
-    town: "Las Lomitas",
-    mapsUrl: "https://maps.app.goo.gl/TfMzk2Fx4z78P4CX6",
-    capacity: 400,
-    sold: 0,
-    lowStockThreshold: 40,
-    stages: [
-      { label: "Preventa 1", price: 7000, maxSold: 150 },
-      { label: "Puerta", price: 10000 },
-    ],
-    djs: [],
-    faq: [],
   },
 ];
 

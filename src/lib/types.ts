@@ -35,7 +35,6 @@ export interface Fiesta {
   /** Vertical flyer image (9:16), shown on cards. */
   flyer?: string;
   capacity: number;
-  sold: number;
   lowStockThreshold: number;
   stages: PriceStage[];
   djs: Dj[];
