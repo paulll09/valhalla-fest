@@ -195,6 +195,8 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
           ...publicPrice(settings, sold, now),
           lowStock: isLowStock(fiesta.capacity, sold, fiesta.lowStockThreshold),
           paused: settings.salesPaused,
+          // Capacity reached: the home section stops taking orders (staff can still issue).
+          soldOut: sold >= fiesta.capacity,
           sold: publicSold(settings, sold),
         },
         200,

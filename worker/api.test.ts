@@ -392,6 +392,7 @@ describe("public price (S1)", () => {
       remaining: null,
       lowStock: false,
       paused: false,
+      soldOut: false,
       sold: null,
     });
     expect((await call("/api/precio/nada")).status).toBe(404);
@@ -742,4 +743,15 @@ describe("flyer from the panel (S13)", () => {
     await uploadFlyer(cookie, JPEG);
     expect((await reyesStats(cookie)).flyer).toMatchObject({ uploaded: true, updatedBy: "Dueño" });
   });
+});
+
+describe("sold out (S14)", () => {
+  it("tells the home section to close the form once capacity is reached", async () => {
+    const cookie = await login();
+    for (let i = 0; i < 19; i++) await issue(cookie, "reyes-2027", "Juan Pérez", 20);
+    await issue(cookie, "reyes-2027", "Juan Pérez", 19);
+    expect((await price()).soldOut).toBe(false);
+    await issue(cookie, "reyes-2027", "Ana Gómez", 1);
+    expect((await price()).soldOut).toBe(true);
+  }, 30_000);
 });

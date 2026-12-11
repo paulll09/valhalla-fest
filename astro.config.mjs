@@ -22,4 +22,11 @@ export default defineConfig({
     // Inline all CSS (a few KB) to save a round trip on slow mobile connections.
     inlineStylesheets: "always",
   },
+  vite: {
+    build: {
+      // Instagram opens links in its own browser (iOS: Safari engine, often < 18). Keeping these
+      // targets makes the CSS minifier keep prefixes such as -webkit-backdrop-filter.
+      cssTarget: ["safari15", "ios15", "chrome100"],
+    },
+  },
 });

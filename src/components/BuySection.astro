@@ -99,7 +99,10 @@ const config = {
         <button type="button" data-step="1" aria-label="Una entrada más">+</button>
       </div>
     </div>
-    <button class="btn submit" type="submit" id="submit">Pedir 1 por WhatsApp · {formatPrice(stage.price)}</button>
+    {/* A real link, not JS navigation: in-app browsers (Instagram) open WhatsApp reliably from a tap on <a>. */}
+    <a class="btn submit" id="submit" href={`https://wa.me/${site.whatsappGeneral.replace(/D/g, "")}`}>
+      Pedir 1 por WhatsApp · {formatPrice(stage.price)}
+    </a>
     </div>
   </form>
 </section>
@@ -114,6 +117,7 @@ const config = {
     remaining: number | null;
     nextStage: { label: string; price: number } | null;
     paused: boolean;
+    soldOut: boolean;
     sold: number | null;
   }
 
@@ -136,18 +140,37 @@ const config = {
       $("qty").textContent = String(quantity);
       $("stage").textContent = config.stage;
       $("unit").textContent = formatPrice(config.price);
-      $("submit").textContent = `Pedir ${quantity} por WhatsApp · ${formatPrice(orderTotal(quantity, config.price))}`;
+      const link = $<HTMLAnchorElement>("submit");
+      link.textContent = `Pedir ${quantity} por WhatsApp · ${formatPrice(orderTotal(quantity, config.price))}`;
+      // Kept up to date on every change, so the tap itself opens WhatsApp with the order.
+      link.href = whatsappUrl(config.phone, message(cleanBuyerName(buyer.value) ?? buyer.value.trim()));
+    }
+
+    function message(name: string): string {
+      return orderMessage({
+        fiestaName: config.name,
+        dateLabel: config.dateLabel,
+        buyer: name,
+        quantity,
+        stageLabel: config.stage,
+        unitPrice: config.price,
+      });
+    }
+
+    /** Shows the name error and keeps the buyer here; true when the order can go. */
+    function validName(): boolean {
+      if (cleanBuyerName(buyer.value)) return true;
+      $("buyer-error").hidden = false;
+      buyer.focus();
+      return false;
     }
 
     function renderLive(live: Live) {
       config.stage = live.stage;
       config.price = live.price;
-      paused = live.paused;
-      // Paused: no price and no form; the song takes their place.
-      form!.hidden = paused;
-      const song = document.getElementById("song");
-      if (song) song.hidden = !paused;
-      form!.classList.remove("is-loading");
+      // Paused or sold out: no price and no form, no notice; the song takes their place.
+      paused = live.paused || live.soldOut;
+      showForm(!paused);
       $("next").hidden = !live.nextStage;
       if (live.nextStage) $("next-price").textContent = formatPrice(live.nextStage.price);
       // Real numbers only, and only what the owner chose to show.
@@ -165,6 +188,14 @@ const config = {
       render();
     }
 
+    /** The form only shows once the live price confirms sales are open. */
+    function showForm(open: boolean) {
+      form!.hidden = !open;
+      form!.classList.remove("is-loading");
+      const song = document.getElementById("song");
+      if (song) song.hidden = open;
+    }
+
     form.querySelectorAll<HTMLButtonElement>("[data-step]").forEach((button) =>
       button.addEventListener("click", () => {
         quantity = Math.min(Math.max(quantity + Number(button.dataset.step), 1), MAX_TICKETS_PER_ORDER);
@@ -174,38 +205,36 @@ const config = {
 
     buyer.addEventListener("input", () => {
       if (cleanBuyerName(buyer.value)) $("buyer-error").hidden = true;
+      render();
     });
 
+    $("submit").addEventListener("click", (event) => {
+      if (paused || !validName()) event.preventDefault();
+    });
+
+    // "Listo" on the keyboard: check the name and close the keyboard; the buyer then taps the button.
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (paused) return;
-      const name = cleanBuyerName(buyer.value);
-      if (!name) {
-        $("buyer-error").hidden = false;
-        buyer.focus();
-        return;
-      }
-      const text = orderMessage({
-        fiestaName: config.name,
-        dateLabel: config.dateLabel,
-        buyer: name,
-        quantity,
-        stageLabel: config.stage,
-        unitPrice: config.price,
-      });
-      window.location.href = whatsappUrl(config.phone, text);
+      if (validName()) buyer.blur();
     });
 
-    function refresh() {
+    let loaded = false;
+    function refresh(retries = 0) {
       fetch(`/api/precio/${config.slug}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((live: Live | null) => live && renderLive(live))
-        .catch(() => {});
+        .then((res) => (res.ok ? (res.json() as Promise<Live>) : Promise.reject(new Error(String(res.status)))))
+        .then((live) => {
+          loaded = true;
+          renderLive(live);
+        })
+        .catch(() => {
+          // Without a confirmed price there is no form (it could be paused or priced wrong):
+          // show the song meanwhile and try again a few times.
+          if (!loaded) showForm(false);
+          if (retries < 3) window.setTimeout(() => refresh(retries + 1), 4000);
+        });
     }
     refresh();
     render();
-    // If the price never arrives (offline, API down), show the form with the built-in price.
-    window.setTimeout(() => form.classList.remove("is-loading"), 2500);
     // Buyers leave the page open (WhatsApp, Instagram): check again when they come back.
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") refresh();
@@ -496,15 +525,12 @@ const config = {
     visibility: hidden;
   }
   .submit {
+    display: block;
     border: 0;
     width: 100%;
     cursor: pointer;
     font-size: 0.95rem;
     padding: 0.9rem 1rem;
-  }
-  .submit:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
   }
   .sr-only {
     position: absolute;
