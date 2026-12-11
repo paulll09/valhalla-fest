@@ -59,8 +59,43 @@ const details = Object.fromEntries(
         <span>Precio actual</span>
         <strong id="s-price">–</strong>
         <em id="s-stage"></em>
+        <em id="s-public"></em>
       </div>
     </section>
+
+    <details class="card tool" id="settings">
+      <summary><h2>Precios y venta</h2></summary>
+      <p class="muted">
+        Cada tanda pasa a la siguiente cuando se llega a su cupo (entradas vendidas en total) o cuando la marcás como
+        agotada. La última tanda es el precio final.
+      </p>
+      <div class="stage-head muted" aria-hidden="true">
+        <span>Tanda</span><span>Precio</span><span>Hasta</span>
+      </div>
+      <div id="stage-rows" class="stage-rows"></div>
+      <button class="chip" type="button" id="stage-add">+ Agregar tanda</button>
+      <label class="switch"><input type="checkbox" id="set-paused" /> Pausar venta online</label>
+      <label class="switch"><input type="checkbox" id="set-counter" /> Mostrar entradas vendidas en la web</label>
+      <label class="inline">
+        Mostrar desde
+        <input type="number" inputmode="numeric" min="0" step="1" id="set-counter-min" class="num" />
+        vendidas
+      </label>
+      <p id="settings-msg" hidden></p>
+      <button class="btn" type="button" id="settings-save">Guardar cambios</button>
+      <button class="btn btn-outline" type="button" id="settings-reset">Descartar</button>
+      <h3>Historial</h3>
+      <ul class="history" id="history"></ul>
+    </details>
+
+    <details class="card tool" id="sales">
+      <summary><h2>Ventas por día</h2></summary>
+      <ul class="days" id="sales-days" aria-label="Entradas vendidas por día"></ul>
+      <div class="tool-actions">
+        <button class="chip" type="button" id="sales-reload">Actualizar</button>
+        <a class="chip" id="csv" download>Descargar lista (CSV)</a>
+      </div>
+    </details>
 
     <section class="card" aria-labelledby="new-title">
       <h2 id="new-title">Nueva venta</h2>
@@ -121,6 +156,7 @@ const details = Object.fromEntries(
     type Ticket,
   } from "../scripts/staff-api";
   import { canvasToFile, drawTicket, shareOrDownload, ticketFileName } from "../scripts/ticket-image";
+  import { setupSales, setupSettings } from "../scripts/admin-tools";
 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const panel = $("panel");
@@ -137,6 +173,14 @@ const details = Object.fromEntries(
   let pendingText = "";
 
   const selected = () => stats.find((f) => f.slug === fiestaSelect.value);
+  const settingsTool = setupSettings({
+    selected,
+    onSaved(fiesta) {
+      stats = stats.map((f) => (f.slug === fiesta.slug ? fiesta : f));
+      renderStats();
+    },
+  });
+  const salesTool = setupSales(selected);
 
   function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) {
     const node = document.createElement(tag);
@@ -178,6 +222,7 @@ const details = Object.fromEntries(
       (f.nextStage
         ? ` · ${f.remainingInStage !== null ? `${f.remainingInStage} más y` : "después"} pasa a ${formatPrice(f.nextStage.price)}`
         : "");
+    settingsTool.update();
     renderIssueTotal();
   }
 
@@ -396,6 +441,7 @@ const details = Object.fromEntries(
   fiestaSelect.addEventListener("change", () => {
     localStorage.setItem("vh-fiesta", fiestaSelect.value);
     renderStats();
+    salesTool.fiestaChanged();
     void loadList();
   });
   $("logout").addEventListener("click", () => void logout());
@@ -449,7 +495,8 @@ const details = Object.fromEntries(
     gap: 0.5rem;
   }
   select,
-  input {
+  input,
+  .stage-rows :global(input:not([type="checkbox"])) {
     font: inherit;
     font-size: 1.05rem;
     color: var(--color-text);
@@ -661,6 +708,134 @@ const details = Object.fromEntries(
   }
   .list :global(.state) {
     font-size: 0.95rem;
+  }
+  .tool summary {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .tool summary::-webkit-details-marker {
+    display: none;
+  }
+  .tool summary::after {
+    content: "＋";
+    color: var(--color-muted);
+  }
+  .tool[open] summary::after {
+    content: "－";
+  }
+  .tool[open] {
+    gap: 0.8rem;
+  }
+  h3 {
+    font-size: 1.1rem;
+    margin-top: 0.4rem;
+  }
+  .stage-head,
+  .stage-rows :global(.stage-row) {
+    display: grid;
+    grid-template-columns: 1fr 6rem 5rem;
+    gap: 0.4rem;
+    align-items: center;
+  }
+  .stage-head {
+    font-size: 0.8rem;
+  }
+  .stage-rows {
+    display: grid;
+    gap: 0.7rem;
+  }
+  .stage-rows :global(.stage-row) {
+    padding-bottom: 0.7rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .stage-rows :global(input:not([type="checkbox"])) {
+    padding: 0.6rem 0.7rem;
+    min-width: 0;
+  }
+  .stage-rows :global(.stage-closed) {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+    grid-column: 1 / 3;
+    font-size: 0.95rem;
+  }
+  .stage-rows :global(input[type="checkbox"]),
+  .switch input {
+    width: 1.3rem;
+    height: 1.3rem;
+    padding: 0;
+    accent-color: var(--color-text);
+  }
+  .switch {
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
+  }
+  .inline {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .inline .num {
+    width: 6rem;
+    padding: 0.5rem 0.7rem;
+  }
+  .inline:has(:disabled) {
+    opacity: 0.5;
+  }
+  #settings-msg {
+    font-size: 0.95rem;
+  }
+  .history {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 0.6rem;
+    max-height: 18rem;
+    overflow-y: auto;
+  }
+  .history :global(li) {
+    display: grid;
+    gap: 0.1rem;
+    font-size: 0.95rem;
+  }
+  .days {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 0.35rem;
+  }
+  .days :global(.day) {
+    display: grid;
+    grid-template-columns: 5.5rem 1fr 2.5rem;
+    gap: 0.6rem;
+    align-items: center;
+    font-size: 0.9rem;
+  }
+  .days :global(.day-label) {
+    color: var(--color-muted);
+    text-transform: capitalize;
+  }
+  .days :global(.day-track) {
+    height: 14px;
+  }
+  .days :global(.day-track i) {
+    display: block;
+    height: 100%;
+    min-width: 4px;
+    background: var(--color-text);
+    border-radius: 0 4px 4px 0;
+  }
+  .days :global(.day-value) {
+    text-align: right;
+  }
+  .tool-actions {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
   }
   .list :global(.item-actions) {
     display: flex;

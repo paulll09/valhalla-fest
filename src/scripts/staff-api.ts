@@ -1,4 +1,5 @@
 // Browser client for the staff API (/admin and /puerta).
+import type { FiestaSettings } from "../lib/settings";
 
 export interface Ticket {
   id: string;
@@ -32,6 +33,12 @@ export interface FiestaStats {
   price: number;
   nextStage: { label: string; price: number } | null;
   remainingInStage: number | null;
+  settings: FiestaSettings;
+  /** null while the fiesta uses the defaults in src/data/fiestas.ts. */
+  settingsVersion: number | null;
+  settingsUpdatedBy: string | null;
+  /** Count shown on the purchase page, null when hidden. */
+  publicSold: number | null;
 }
 
 export class ApiError extends Error {

@@ -17,6 +17,19 @@ Built with Astro (static pages) and a Cloudflare Worker with D1, all on Cloudfla
 stage and a searchable list with who sold each ticket and when it entered. Tickets can be re-sent, checked in
 by hand (unreadable QR: check the ID) or voided.
 
+### Owner tools in `/admin`
+
+- **Precios y venta**: edit each price stage (name, price, and "Hasta", the total tickets sold at which it ends),
+  add or remove stages, mark a stage **Agotada** to end it now, pause online sales, and show the real number of
+  tickets sold on the purchase page from a minimum you choose. The last stage is the final price and cannot be
+  closed. Every change is saved with who made it (**Historial**). If two people edit at once, the second save is
+  refused so nobody overwrites the other. Tickets already sold keep their price. The purchase page picks up changes
+  within a minute.
+- Pausing only stops new WhatsApp requests from the purchase page; staff can still issue tickets for transfers
+  already confirmed.
+- **Ventas por día**: tickets sold per day (Argentina time) and **Descargar lista (CSV)** with every ticket, its
+  seller and its state, ready for Excel or Google Sheets.
+
 ### Security
 
 - QR codes carry a signed token (`VH1.<id>.<HMAC>`): they cannot be forged or guessed.
@@ -48,7 +61,9 @@ To generate a `TOKEN_SECRET`: `node -e "console.log(require('crypto').randomByte
 
 > Changing `TOKEN_SECRET` invalidates every ticket already sent. Keep a copy somewhere safe.
 
-Fiestas, capacity and price stages are set in `src/data/fiestas.ts`. The WhatsApp number that receives orders is
+Fiestas and capacity are set in `src/data/fiestas.ts`. Its price stages are the starting point; once someone saves
+them from `/admin`, the saved ones are used. After pulling new migrations, run `npm run db:migrate` again before
+deploying. The WhatsApp number that receives orders is
 `whatsappGeneral` in `src/data/site.ts`.
 
 ## Commands

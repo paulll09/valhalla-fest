@@ -39,6 +39,8 @@ const config = {
         <span id="stage">{stage.label}</span>
         <strong id="unit">{formatPrice(stage.price)}</strong>
       </div>
+      <p class="sold" id="sold" hidden></p>
+      <ul class="stages" id="stages" aria-label="Tandas" hidden></ul>
       <p class="promo">Promo 4x3: cada 4 entradas pagás 3.</p>
 
       <label for="buyer">Nombre y apellido</label>
@@ -67,7 +69,8 @@ const config = {
       </div>
       <p class="free" id="free" hidden></p>
 
-      <button class="btn submit" type="submit">Pedir por WhatsApp</button>
+      <p class="paused" id="paused" hidden>La venta online está pausada por el momento.</p>
+      <button class="btn submit" type="submit" id="submit">Pedir por WhatsApp</button>
       <p class="how">
         Te pasamos el alias para transferir. Cuando confirmamos el pago, te mandamos tu entrada con QR por WhatsApp.
       </p>
@@ -92,6 +95,45 @@ const config = {
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const buyer = $<HTMLInputElement>("buyer");
   let quantity = 1;
+  let paused = false;
+
+  interface LiveStage {
+    label: string;
+    price: number;
+    status: "sold_out" | "ended" | "current" | "upcoming";
+    remaining: number | null;
+  }
+
+  const STATUS_TEXT: Record<LiveStage["status"], string> = {
+    sold_out: "AGOTADA",
+    ended: "FINALIZADA",
+    current: "",
+    upcoming: "",
+  };
+
+  function renderLive(live: { sold: number | null; paused: boolean; stages: LiveStage[] }) {
+    paused = live.paused;
+    $("paused").hidden = !paused;
+    $<HTMLButtonElement>("submit").disabled = paused;
+    $("sold").hidden = live.sold === null;
+    if (live.sold !== null) $("sold").textContent = `🔥 ${live.sold} entradas vendidas`;
+    // A single stage needs no list: the price above says it all.
+    $("stages").hidden = live.stages.length < 2;
+    $("stages").replaceChildren(
+      ...live.stages.map((stage) => {
+        const li = document.createElement("li");
+        li.className = `is-${stage.status}`;
+        const name = document.createElement("span");
+        name.textContent = stage.label;
+        const detail = document.createElement("span");
+        const note =
+          stage.status === "current" && stage.remaining !== null ? `quedan ${stage.remaining}` : STATUS_TEXT[stage.status];
+        detail.textContent = note ? `${formatPrice(stage.price)} · ${note}` : formatPrice(stage.price);
+        li.append(name, detail);
+        return li;
+      }),
+    );
+  }
 
   function render() {
     $("qty").textContent = String(quantity);
@@ -116,6 +158,7 @@ const config = {
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    if (paused) return;
     const name = cleanBuyerName(buyer.value);
     if (!name) {
       $("buyer-error").hidden = false;
@@ -136,11 +179,12 @@ const config = {
   // Live price: the stage depends on tickets already sold.
   fetch(`/api/precio/${config.slug}`)
     .then((res) => (res.ok ? res.json() : null))
-    .then((live: { stage: string; price: number } | null) => {
+    .then((live: { stage: string; price: number; sold: number | null; paused: boolean; stages: LiveStage[] } | null) => {
       if (live) {
         config.stage = live.stage;
         config.price = live.price;
         render();
+        renderLive(live);
       }
     })
     .catch(() => {});
@@ -197,6 +241,46 @@ const config = {
     font-style: italic;
     font-weight: 900;
     font-size: 1.6rem;
+  }
+  .sold {
+    text-align: center;
+    font-weight: 800;
+  }
+  .stages {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.95rem;
+  }
+  .stages[hidden],
+  .sold[hidden],
+  .paused[hidden] {
+    display: none;
+  }
+  .stages :global(li) {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.6rem;
+    color: var(--color-muted);
+  }
+  .stages :global(li.is-current) {
+    color: var(--color-text);
+    font-weight: 800;
+  }
+  .stages :global(li.is-sold_out span:first-child),
+  .stages :global(li.is-ended span:first-child) {
+    text-decoration: line-through;
+  }
+  .paused {
+    text-align: center;
+    font-weight: 800;
+    color: #ffd27a;
+  }
+  .submit:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
   .promo,
   .free,
