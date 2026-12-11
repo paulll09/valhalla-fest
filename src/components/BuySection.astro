@@ -13,7 +13,8 @@ const { fiesta } = Astro.props;
 const { day, month } = shortDate(fiesta.startsAt);
 // Build-time price, replaced by the live one (sales and owner settings) as soon as the page loads.
 const stage = currentStage(fiesta.stages, 0);
-const image = fiesta.flyer ?? fiesta.poster;
+// The API serves the flyer uploaded from /admin, or redirects to the one in the site files.
+const image = fiesta.flyer || fiesta.poster ? `/api/flyer/${fiesta.slug}` : undefined;
 const weekday = new Intl.DateTimeFormat("es-AR", { timeZone: site.timeZone, weekday: "short" })
   .format(new Date(fiesta.startsAt))
   .replace(".", "");

@@ -137,20 +137,38 @@ const details = Object.fromEntries(
     <section class="view" data-view="ajustes" id="settings-view" aria-labelledby="t-ajustes" hidden>
       <h1 class="view-title" id="t-ajustes">Ajustes</h1>
 
+      <section class="card" aria-labelledby="t-flyer">
+        <h2 class="card-title" id="t-flyer">Flyer</h2>
+        <div class="flyer-edit">
+          <img id="flyer-img" alt="Flyer que muestra la web" width="108" height="192" />
+          <div class="flyer-side">
+            <p class="muted" id="flyer-state"></p>
+            <p class="flyer-warn" id="flyer-warn" hidden></p>
+            <label class="btn btn-sm" id="flyer-pick">
+              Cambiar flyer
+              <input type="file" id="flyer-file" accept="image/jpeg,image/png,image/webp" hidden />
+            </label>
+            <button class="btn btn-sm" type="button" id="flyer-save" hidden>Guardar flyer</button>
+            <button class="chip" type="button" id="flyer-cancel" hidden>Cancelar</button>
+            <button class="chip" type="button" id="flyer-reset" hidden>Volver al original</button>
+          </div>
+        </div>
+      </section>
+
       <section class="card" aria-labelledby="t-online">
         <h2 class="card-title" id="t-online">Venta online</h2>
         <label class="switch big">
           <input type="checkbox" role="switch" id="set-paused" />
           <span>
             Pausar venta online
-            <small class="muted">La página de compra no deja pedir entradas. Ustedes pueden seguir vendiendo.</small>
+            <small class="muted">La web no deja pedir entradas. Ustedes pueden seguir vendiendo.</small>
           </span>
         </label>
         <label class="switch big">
           <input type="checkbox" role="switch" id="set-counter" />
           <span>
             Mostrar entradas vendidas
-            <small class="muted">La web muestra el número real: "🔥 N entradas vendidas".</small>
+            <small class="muted">Píldora bajo el flyer con el número real: "N entradas vendidas". Si también mostrás cuántas quedan, se ve eso.</small>
           </span>
         </label>
         <label class="counter-min" id="counter-min-row">
@@ -239,7 +257,7 @@ const details = Object.fromEntries(
     type Ticket,
   } from "../scripts/staff-api";
   import { canvasToFile, drawTicket, shareOrDownload, ticketFileName } from "../scripts/ticket-image";
-  import { setupSales, setupSettings } from "../scripts/admin-tools";
+  import { setupFlyer, setupSales, setupSettings } from "../scripts/admin-tools";
 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const panel = $("panel");
@@ -264,6 +282,7 @@ const details = Object.fromEntries(
     },
   });
   const salesTool = setupSales(selected);
+  const flyerTool = setupFlyer(selected);
 
   // ---- Tabs ----
   const TABS = ["vender", "entradas", "numeros", "ajustes"];
@@ -326,6 +345,7 @@ const details = Object.fromEntries(
     $("v-price").textContent = formatPrice(f.price);
     $("v-stage").textContent = `${f.stage} · ${next}`;
     settingsTool.update();
+    flyerTool.update();
     renderIssueTotal();
   }
 
@@ -1268,5 +1288,35 @@ const details = Object.fromEntries(
   .tabs button[aria-current="page"] {
     color: var(--color-text);
     font-weight: 700;
+  }
+  /* Flyer card: 9:16 preview beside its actions. */
+  .flyer-edit {
+    display: flex;
+    gap: 1rem;
+    align-items: flex-start;
+  }
+  #flyer-img {
+    width: 6.75rem;
+    aspect-ratio: 9 / 16;
+    height: auto;
+    object-fit: cover;
+    border-radius: 12px;
+    background: #1f1f1f;
+    flex: none;
+  }
+  .flyer-side {
+    display: grid;
+    gap: 0.6rem;
+    justify-items: start;
+  }
+  .flyer-side [hidden] {
+    display: none;
+  }
+  #flyer-pick {
+    cursor: pointer;
+  }
+  .flyer-warn {
+    color: #ffd27a;
+    font-size: 0.85rem;
   }
 </style>

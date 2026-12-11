@@ -39,6 +39,8 @@ export interface FiestaStats {
   settingsUpdatedBy: string | null;
   /** Count shown on the purchase page, null when hidden. */
   publicSold: number | null;
+  /** Flyer uploaded from the panel (false = the one in the site files). */
+  flyer: { uploaded: boolean; updatedAt: number | null; updatedBy: string | null };
 }
 
 export class ApiError extends Error {

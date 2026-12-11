@@ -190,7 +190,10 @@ export function setupSettings({ selected, onSaved }: Options) {
     showMessage("");
   }
 
-  $("settings-view").addEventListener("input", changed);
+  // The flyer card saves on its own: picking a photo is not an unsaved setting.
+  $("settings-view").addEventListener("input", (event) => {
+    if ((event.target as HTMLElement).id !== "flyer-file") changed();
+  });
 
   $("stage-add").addEventListener("click", () => {
     if (rows.children.length >= MAX_STAGES) return;
@@ -344,5 +347,143 @@ export function setupSales(selected: () => FiestaStats | undefined) {
       void load();
     },
     fiestaChanged: () => void load(),
+  };
+}
+
+// ---------- Flyer ----------
+
+const STORY_RATIO = 9 / 16;
+const MAX_WIDTH = 1080;
+const MAX_HEIGHT = 1920;
+const MAX_BYTES = 2 * 1024 * 1024;
+
+/** Phone photos can be 5+ MB: shrink to story size as JPEG before sending. */
+async function shrink(file: File): Promise<{ blob: Blob; ratio: number }> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_WIDTH / bitmap.width, MAX_HEIGHT / bitmap.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const ratio = bitmap.width / bitmap.height;
+  bitmap.close();
+  for (const quality of [0.88, 0.75, 0.6]) {
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", quality));
+    if (blob && blob.size <= MAX_BYTES) return { blob, ratio };
+  }
+  throw new Error("La imagen es demasiado grande. Probá con otra.");
+}
+
+function toBase64(blob: Blob): Promise<string> {
+  return new Promise((done, fail) => {
+    const reader = new FileReader();
+    reader.onload = () => done(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => fail(new Error("No se pudo leer la imagen."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export function setupFlyer(selected: () => FiestaStats | undefined) {
+  const img = $<HTMLImageElement>("flyer-img");
+  const state = $("flyer-state");
+  const warn = $("flyer-warn");
+  const file = $<HTMLInputElement>("flyer-file");
+  const pick = $("flyer-pick");
+  const save = $<HTMLButtonElement>("flyer-save");
+  const cancel = $<HTMLButtonElement>("flyer-cancel");
+  const reset = $<HTMLButtonElement>("flyer-reset");
+  /** Picked and shrunk, not saved yet. */
+  let pending: { blob: Blob; url: string } | null = null;
+  let shown = "";
+
+  function render(force = false) {
+    const f = selected();
+    if (!f || pending) return;
+    const version = `${f.slug}:${f.flyer.updatedAt ?? "original"}`;
+    if (version === shown && !force) return;
+    shown = version;
+    img.src = `/api/flyer/${f.slug}?v=${f.flyer.updatedAt ?? 0}`;
+    state.textContent = f.flyer.uploaded
+      ? `Subido por ${f.flyer.updatedBy} · ${formatDateTime(f.flyer.updatedAt!)}`
+      : "Flyer original de la web";
+    warn.hidden = true;
+    pick.hidden = false;
+    save.hidden = cancel.hidden = true;
+    reset.hidden = !f.flyer.uploaded;
+  }
+
+  function clearPending() {
+    if (pending) URL.revokeObjectURL(pending.url);
+    pending = null;
+    file.value = "";
+  }
+
+  file.addEventListener("change", async () => {
+    const picked = file.files?.[0];
+    if (!picked) return;
+    try {
+      const { blob, ratio } = await shrink(picked);
+      clearPending();
+      pending = { blob, url: URL.createObjectURL(blob) };
+      img.src = pending.url;
+      state.textContent = "Así se va a ver. ¿Lo guardás?";
+      // Story flyers are 9:16; anything else gets its edges cropped on the home section.
+      warn.textContent = "No es formato historia (9:16): en la web se recortan los bordes.";
+      warn.hidden = Math.abs(ratio - STORY_RATIO) < 0.03;
+      pick.hidden = reset.hidden = true;
+      save.hidden = cancel.hidden = false;
+    } catch (e) {
+      clearPending();
+      toast(e instanceof Error && e.message.startsWith("La imagen") ? e.message : "No se pudo abrir esa imagen.", "error");
+    }
+  });
+
+  cancel.addEventListener("click", () => {
+    clearPending();
+    render(true);
+  });
+
+  save.addEventListener("click", async () => {
+    const f = selected();
+    if (!f || !pending) return;
+    save.disabled = cancel.disabled = true;
+    save.textContent = "Subiendo…";
+    try {
+      const { flyer } = await api<{ flyer: FiestaStats["flyer"] }>(`/api/admin/fiestas/${f.slug}/flyer`, {
+        image: await toBase64(pending.blob),
+      });
+      f.flyer = flyer;
+      clearPending();
+      render(true);
+      toast("Flyer guardado ✓ La web lo muestra en un minuto.");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Error", "error");
+    } finally {
+      save.disabled = cancel.disabled = false;
+      save.textContent = "Guardar flyer";
+    }
+  });
+
+  reset.addEventListener("click", async () => {
+    const f = selected();
+    if (!f) return;
+    reset.disabled = true;
+    try {
+      const { flyer } = await api<{ flyer: FiestaStats["flyer"] }>(`/api/admin/fiestas/${f.slug}/flyer/reset`, {});
+      f.flyer = flyer;
+      render(true);
+      toast("Volvió el flyer original ✓");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Error", "error");
+    } finally {
+      reset.disabled = false;
+    }
+  });
+
+  return {
+    /** Called after every stats refresh and fiesta change. */
+    update() {
+      render();
+    },
   };
 }

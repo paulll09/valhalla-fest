@@ -30,6 +30,10 @@ by hand (unreadable QR: check the ID) or voided.
   within a minute.
 - Pausing only stops new WhatsApp requests from the home purchase section; staff can still issue tickets for transfers
   already confirmed.
+- **Flyer**: **Cambiar flyer** takes a photo from the phone, shrinks it to story size (1080×1920 JPEG), shows a
+  preview and saves it; the home section shows it within a minute. Story format (9:16) fits the frame exactly; other
+  shapes get their edges cropped, and the panel warns about it. **Volver al original** goes back to the flyer in
+  `src/data/fiestas.ts`. Uploads are JPEG, PNG or WebP up to 2 MB and appear in **Historial**.
 - **Ventas por día**: tickets sold per day (Argentina time) and **Descargar lista (CSV)** with every ticket, its
   seller and its state, ready for Excel or Google Sheets.
 
@@ -56,6 +60,7 @@ Copy the `database_id` it prints into `wrangler.jsonc` (replace the zeros), then
 
 ```sh
 npm run db:migrate                         # creates the tables in the real database
+npx wrangler r2 bucket create valhalla-flyers   # storage for flyers uploaded from /admin
 npx wrangler secret put ADMIN_PASSWORD     # the staff password (10+ characters)
 npx wrangler secret put TOKEN_SECRET       # 32+ random characters; never change it after selling
 ```
