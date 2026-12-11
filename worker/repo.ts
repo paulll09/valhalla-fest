@@ -1,4 +1,5 @@
 // D1 adapter: every SQL statement of the ticket system lives here.
+import type { FiestaSettings } from "../src/lib/settings";
 
 export interface TicketRow {
   id: string;
@@ -35,6 +36,38 @@ export interface FiestaCounts {
   voided: number;
   revenue: number;
 }
+
+export interface StoredSettings {
+  settings: FiestaSettings;
+  /** Version for optimistic concurrency. */
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export interface HistoryEntry {
+  by: string;
+  at: number;
+  changes: string[];
+}
+
+export interface DaySales {
+  /** YYYY-MM-DD in Argentina time. */
+  day: string;
+  tickets: number;
+  revenue: number;
+}
+
+interface SettingsRow {
+  stages: string;
+  sales_paused: number;
+  counter_visible: number;
+  counter_min: number;
+  updated_at: number;
+  updated_by: string;
+}
+
+/** Argentina is UTC-3 all year (no DST): shift before taking the calendar day. */
+const AR_OFFSET_SECONDS = 3 * 60 * 60;
 
 export type ScanResult =
   | { status: "ok"; ticket: TicketRow }
@@ -175,6 +208,96 @@ export function createRepo(db: D1Database) {
     /** A successful login forgives the IP's earlier attempts. */
     async clearFailures(ip: string): Promise<void> {
       await db.prepare("DELETE FROM login_failures WHERE ip = ?1").bind(ip).run();
+    },
+
+    /** Saved settings, or null when the fiesta still uses src/data/fiestas.ts. */
+    async settings(fiesta: string): Promise<StoredSettings | null> {
+      const row = await db.prepare("SELECT * FROM fiesta_settings WHERE fiesta = ?1").bind(fiesta).first<SettingsRow>();
+      if (!row) return null;
+      return {
+        settings: {
+          stages: JSON.parse(row.stages),
+          salesPaused: row.sales_paused === 1,
+          counterVisible: row.counter_visible === 1,
+          counterMin: row.counter_min,
+        },
+        updatedAt: row.updated_at,
+        updatedBy: row.updated_by,
+      };
+    },
+
+    /**
+     * Saves only if nobody saved since `baseVersion` (null = never saved), and logs the
+     * change in the same transaction. Returns false when someone else saved first.
+     */
+    async saveSettings(
+      fiesta: string,
+      settings: FiestaSettings,
+      by: string,
+      version: number,
+      baseVersion: number | null,
+      changes: string[],
+    ): Promise<boolean> {
+      const values = [
+        JSON.stringify(settings.stages),
+        settings.salesPaused ? 1 : 0,
+        settings.counterVisible ? 1 : 0,
+        settings.counterMin,
+        version,
+        by,
+      ];
+      const write =
+        baseVersion === null
+          ? db
+              .prepare(
+                `INSERT INTO fiesta_settings (fiesta, stages, sales_paused, counter_visible, counter_min, updated_at, updated_by)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (fiesta) DO NOTHING`,
+              )
+              .bind(fiesta, ...values)
+          : db
+              .prepare(
+                `UPDATE fiesta_settings
+                 SET stages = ?2, sales_paused = ?3, counter_visible = ?4, counter_min = ?5, updated_at = ?6, updated_by = ?7
+                 WHERE fiesta = ?1 AND updated_at = ?8`,
+              )
+              .bind(fiesta, ...values, baseVersion);
+      const [result] = await db.batch([
+        write,
+        // changes() = rows touched by the previous statement: no log line for a lost race.
+        db
+          .prepare("INSERT INTO settings_log (fiesta, changed_by, changed_at, changes) SELECT ?1, ?2, ?3, ?4 WHERE changes() = 1")
+          .bind(fiesta, by, version, JSON.stringify(changes)),
+      ]);
+      return result.meta.changes === 1;
+    },
+
+    async history(fiesta: string, limit: number): Promise<HistoryEntry[]> {
+      const { results } = await db
+        .prepare("SELECT changed_by, changed_at, changes FROM settings_log WHERE fiesta = ?1 ORDER BY id DESC LIMIT ?2")
+        .bind(fiesta, limit)
+        .all<{ changed_by: string; changed_at: number; changes: string }>();
+      return results.map((r) => ({ by: r.changed_by, at: r.changed_at, changes: JSON.parse(r.changes) }));
+    },
+
+    /** Valid tickets and revenue per day of sale. Reads every ticket of the fiesta: load on demand only. */
+    async salesByDay(fiesta: string): Promise<DaySales[]> {
+      const { results } = await db
+        .prepare(
+          `SELECT date(issued_at / 1000 - ?2, 'unixepoch') AS day, COUNT(*) AS tickets, SUM(price) AS revenue
+           FROM tickets WHERE fiesta = ?1 AND voided_at IS NULL GROUP BY day ORDER BY day`,
+        )
+        .bind(fiesta, AR_OFFSET_SECONDS)
+        .all<DaySales>();
+      return results;
+    },
+
+    /** Every ticket of the fiesta, oldest first, for the CSV export. */
+    async allTickets(fiesta: string): Promise<TicketRow[]> {
+      const { results } = await db
+        .prepare("SELECT * FROM tickets WHERE fiesta = ?1 ORDER BY issued_at, seq")
+        .bind(fiesta)
+        .all<TicketRow>();
+      return results;
     },
   };
 }

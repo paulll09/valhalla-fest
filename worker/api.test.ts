@@ -33,7 +33,7 @@ function statements(sql: string): string[] {
 }
 
 async function resetDb(db: D1Database) {
-  for (const table of ["tickets", "orders", "login_failures", "fiesta_counts"]) {
+  for (const table of ["tickets", "orders", "login_failures", "fiesta_counts", "fiesta_settings", "settings_log"]) {
     await db.prepare(`DROP TABLE IF EXISTS ${table}`).run();
   }
   for (const file of MIGRATIONS) {
@@ -158,7 +158,13 @@ describe("staff login (S3)", () => {
     const cookie = await login();
     const { data } = await issue(cookie, "reyes-2027", "Juan Pérez", 1);
     const id = data.tickets[0].id;
-    for (const path of ["/api/login", "/api/logout", `/api/admin/tickets/${id}/void`, `/api/admin/tickets/${id}/checkin`]) {
+    for (const path of [
+      "/api/login",
+      "/api/logout",
+      `/api/admin/tickets/${id}/void`,
+      `/api/admin/tickets/${id}/checkin`,
+      "/api/admin/fiestas/reyes-2027/settings",
+    ]) {
       const res = await handleApi(
         new Request(BASE + path, { method: "POST", headers: { cookie, "content-type": "text/plain" }, body: "x" }),
         env,
@@ -346,7 +352,223 @@ describe("public price (S1)", () => {
       nextStage: { label: "Puerta", price: 10000 },
       remainingInStage: 150,
       lowStock: false,
+      paused: false,
+      sold: null,
+      stages: [
+        { label: "Preventa 1", price: 7000, status: "current", remaining: 150 },
+        { label: "Puerta", price: 10000, status: "upcoming", remaining: null },
+      ],
     });
     expect((await call("/api/precio/nada")).status).toBe(404);
+  });
+});
+
+// ---- Owner settings (odd/tasks/admin-settings.md) ----
+
+const REYES_STAGES = [
+  { label: "Preventa 1", price: 7000, maxSold: 150 },
+  { label: "Puerta", price: 10000 },
+];
+
+function settingsBody(overrides: Record<string, unknown> = {}) {
+  return { stages: REYES_STAGES, salesPaused: false, counterVisible: false, counterMin: 0, ...overrides };
+}
+
+async function save(cookie: string, settings: Record<string, unknown>, baseVersion: number | null) {
+  const res = await call("/api/admin/fiestas/reyes-2027/settings", { cookie, body: { settings, baseVersion } });
+  return { res, data: (await res.json()) as any };
+}
+
+async function reyesStats(cookie: string) {
+  const stats = (await (await call("/api/admin/fiestas", { cookie })).json()) as any;
+  return stats.fiestas.find((f: any) => f.slug === "reyes-2027");
+}
+
+const price = async () => (await (await call("/api/precio/reyes-2027")).json()) as any;
+
+describe("editing prices and limits (S1)", () => {
+  it("starts from src/data/fiestas.ts with no saved version", async () => {
+    const cookie = await login();
+    expect(await reyesStats(cookie)).toMatchObject({
+      settings: settingsBody(),
+      settingsVersion: null,
+      settingsUpdatedBy: null,
+      publicSold: null,
+    });
+  });
+
+  it("saves a new price and limit used by the public page and by new sales, with history", async () => {
+    const cookie = await login("Dueño");
+    const stages = [{ label: "Preventa 1", price: 7500, maxSold: 50 }, REYES_STAGES[1]];
+    const { res, data } = await save(cookie, settingsBody({ stages }), null);
+    expect(res.status).toBe(200);
+    expect(data.changes.map((c: string) => c.replace(/\u00a0/g, " "))).toEqual([
+      "Preventa 1: precio $ 7.000 → $ 7.500",
+      "Preventa 1: cupo 150 → 50",
+    ]);
+    expect(data.fiesta).toMatchObject({ price: 7500, remainingInStage: 50, settingsUpdatedBy: "Dueño" });
+    expect(typeof data.fiesta.settingsVersion).toBe("number");
+    expect(await price()).toMatchObject({ stage: "Preventa 1", price: 7500, remainingInStage: 50 });
+    const sale = await issue(cookie, "reyes-2027", "Juan Pérez", 1);
+    expect(sale.data.order).toMatchObject({ unitPrice: 7500, total: 7500 });
+
+    const history = (await (await call("/api/admin/fiestas/reyes-2027/history", { cookie })).json()) as any;
+    expect(history.entries).toHaveLength(1);
+    expect(history.entries[0]).toMatchObject({ by: "Dueño", at: data.fiesta.settingsVersion });
+    expect(history.entries[0].changes).toEqual(data.changes);
+  });
+
+  it("keeps tickets already sold at their price", async () => {
+    const cookie = await login();
+    await issue(cookie, "reyes-2027", "Juan Pérez", 1);
+    await save(cookie, settingsBody({ stages: [{ label: "Preventa 1", price: 9000, maxSold: 150 }, REYES_STAGES[1]] }), null);
+    const list = (await (await call("/api/admin/tickets?fiesta=reyes-2027", { cookie })).json()) as any;
+    expect(list.tickets[0].price).toBe(7000);
+    expect((await reyesStats(cookie)).revenue).toBe(7000);
+  });
+
+  it("rejects invalid settings with the reason and saves nothing", async () => {
+    const cookie = await login();
+    const { res, data } = await save(cookie, settingsBody({ stages: [{ label: "Puerta", price: -1 }] }), null);
+    expect(res.status).toBe(400);
+    expect(data.error).toBe("El precio de Puerta tiene que ser un número entero entre 0 y 10.000.000");
+    const bad = await call("/api/admin/fiestas/reyes-2027/settings", { cookie, body: { settings: settingsBody(), baseVersion: "x" } });
+    expect(bad.status).toBe(400);
+    expect((await reyesStats(cookie)).settingsVersion).toBeNull();
+    expect((await call("/api/admin/fiestas/nada/settings", { cookie, body: { settings: settingsBody(), baseVersion: null } })).status).toBe(404);
+  });
+
+  it("requires a staff session to read or change settings", async () => {
+    expect((await save("", settingsBody({ salesPaused: true }), null)).res.status).toBe(401);
+    for (const path of ["history", "sales", "export"]) {
+      expect((await call(`/api/admin/fiestas/reyes-2027/${path}`)).status, path).toBe(401);
+    }
+    expect((await price()).paused).toBe(false);
+  });
+
+  it("refuses a save based on an old version, so two staff cannot overwrite each other", async () => {
+    const cookie = await login();
+    const first = await save(cookie, settingsBody({ salesPaused: true }), null);
+    const stale = await save(cookie, settingsBody({ counterVisible: true }), null);
+    expect(stale.res.status).toBe(409);
+    expect(stale.data.error).toBe("Otra persona cambió la configuración. Revisá los datos nuevos y guardá de nuevo.");
+    const fresh = await save(cookie, settingsBody({ salesPaused: true, counterVisible: true }), first.data.fiesta.settingsVersion);
+    expect(fresh.res.status).toBe(200);
+    expect(fresh.data.fiesta.settingsVersion).toBeGreaterThan(first.data.fiesta.settingsVersion);
+  });
+
+  it("lets only one of two simultaneous saves win, and logs only that one", async () => {
+    const cookie = await login();
+    const results = await Promise.all([
+      save(cookie, settingsBody({ salesPaused: true }), null),
+      save(cookie, settingsBody({ counterVisible: true }), null),
+    ]);
+    expect(results.map((r) => r.res.status).sort()).toEqual([200, 409]);
+    const history = (await (await call("/api/admin/fiestas/reyes-2027/history", { cookie })).json()) as any;
+    expect(history.entries).toHaveLength(1);
+  });
+
+  it("does not log a save that changes nothing", async () => {
+    const cookie = await login();
+    const { res, data } = await save(cookie, settingsBody(), null);
+    expect(res.status).toBe(200);
+    expect(data.changes).toEqual([]);
+    expect(data.fiesta.settingsVersion).toBeNull();
+  });
+});
+
+describe("closing a stage (S2)", () => {
+  it("moves to the next price and shows the stage as sold out", async () => {
+    const cookie = await login();
+    await save(cookie, settingsBody({ stages: [{ ...REYES_STAGES[0], closed: true }, REYES_STAGES[1]] }), null);
+    const live = await price();
+    expect(live).toMatchObject({ stage: "Puerta", price: 10000, nextStage: null });
+    expect(live.stages[0]).toEqual({ label: "Preventa 1", price: 7000, status: "sold_out", remaining: null });
+    expect((await issue(cookie, "reyes-2027", "Juan Pérez", 1)).data.order).toMatchObject({ stage: "Puerta", unitPrice: 10000 });
+  });
+});
+
+describe("public counter (S3)", () => {
+  it("shows the real count only when visible and from the owner's minimum", async () => {
+    const cookie = await login();
+    await issue(cookie, "reyes-2027", "Juan Pérez", 2);
+    expect((await price()).sold).toBeNull();
+    const { data } = await save(cookie, settingsBody({ counterVisible: true, counterMin: 3 }), null);
+    expect((await price()).sold).toBeNull();
+    expect(data.fiesta.publicSold).toBeNull();
+    await issue(cookie, "reyes-2027", "Ana Gómez", 1);
+    expect((await price()).sold).toBe(3);
+    expect((await reyesStats(cookie)).publicSold).toBe(3);
+  });
+
+  it("counts voided tickets out", async () => {
+    const cookie = await login();
+    await save(cookie, settingsBody({ counterVisible: true, counterMin: 0 }), null);
+    const { data } = await issue(cookie, "reyes-2027", "Juan Pérez", 2);
+    await call(`/api/admin/tickets/${data.tickets[0].id}/void`, { cookie, body: {} });
+    expect((await price()).sold).toBe(1);
+  });
+});
+
+describe("pausing sales (S4)", () => {
+  it("tells the public page sales are paused while staff can still issue", async () => {
+    const cookie = await login();
+    const paused = await save(cookie, settingsBody({ salesPaused: true }), null);
+    expect((await price()).paused).toBe(true);
+    expect((await issue(cookie, "reyes-2027", "Juan Pérez", 1)).res.status).toBe(201);
+    await save(cookie, settingsBody({ salesPaused: false }), paused.data.fiesta.settingsVersion);
+    expect((await price()).paused).toBe(false);
+  });
+});
+
+/** Calendar day in Argentina, as the API reports it. */
+const arDay = (ms: number) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(ms));
+
+describe("sales per day (S5)", () => {
+  it("groups valid tickets and revenue by Argentina day", async () => {
+    const cookie = await login();
+    await issue(cookie, "reyes-2027", "Juan Pérez", 4);
+    const { data } = await issue(cookie, "reyes-2027", "Ana Gómez", 1);
+    await call(`/api/admin/tickets/${data.tickets[0].id}/void`, { cookie, body: {} });
+    // A sale at 01:30 Argentina time (04:30 UTC) belongs to that Argentina day, not the UTC one.
+    const lateNight = Date.parse("2026-12-05T04:30:00Z");
+    await env.DB.prepare(
+      "INSERT INTO orders (id, fiesta, buyer, quantity, stage, unit_price, total, issued_by, created_at) VALUES ('o-late', 'reyes-2027', 'Noche Tarde', 1, 'Preventa 1', 7000, 7000, 'Ana', ?1)",
+    )
+      .bind(lateNight)
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO tickets (id, order_id, fiesta, buyer, seq, of, price, issued_by, issued_at) VALUES ('t-late', 'o-late', 'reyes-2027', 'Noche Tarde', 1, 1, 7000, 'Ana', ?1)",
+    )
+      .bind(lateNight)
+      .run();
+    const sales = (await (await call("/api/admin/fiestas/reyes-2027/sales", { cookie })).json()) as any;
+    expect(sales.days).toEqual([
+      { day: "2026-12-05", tickets: 1, revenue: 7000 },
+      { day: arDay(Date.now()), tickets: 4, revenue: 21000 },
+    ]);
+  });
+});
+
+describe("CSV export (S6)", () => {
+  it("downloads every ticket with its state, readable by Excel", async () => {
+    const cookie = await login("Ana");
+    const { data } = await issue(cookie, "reyes-2027", "Juan Pérez", 2);
+    await call("/api/scan", { cookie, body: { fiesta: "reyes-2027", token: data.tickets[0].token } });
+    await call(`/api/admin/tickets/${data.tickets[1].id}/void`, { cookie, body: {} });
+    await issue(cookie, "ano-nuevo-2027", "Otra Fiesta", 1);
+    const res = await call("/api/admin/fiestas/reyes-2027/export", { cookie });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(res.headers.get("content-disposition")).toBe('attachment; filename="entradas-reyes-2027.csv"');
+    // UTF-8 BOM so Excel reads the accents (Response.text() strips it).
+    const bytes = new Uint8Array(await res.clone().arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const lines = (await res.text()).trimEnd().split("\r\n");
+    expect(lines[0]).toBe("Comprador;Entrada;Precio;Vendió;Fecha de venta;Estado;Hora de ingreso");
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toMatch(/^Juan Pérez;1\/2;7000;Ana;\d\d\/\d\d\/\d{4}, \d\d:\d\d;Ingresó;\d\d\/\d\d\/\d{4}, \d\d:\d\d$/);
+    expect(lines[2]).toMatch(/^Juan Pérez;2\/2;7000;Ana;.+;Anulada;$/);
   });
 });

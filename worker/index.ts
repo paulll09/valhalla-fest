@@ -3,6 +3,8 @@
 import { fiestas } from "../src/data/fiestas";
 import { currentStage, isLowStock, nextStage, orderTotal, remainingInStage } from "../src/lib/pricing";
 import { randomId, safeEqual } from "../src/lib/tickets/crypto";
+import { defaultSettings, describeChanges, parseSettings, publicSold, stageBoard, type FiestaSettings } from "../src/lib/settings";
+import { ticketsCsv } from "../src/lib/tickets/export";
 import { cleanBuyerName, isValidQuantity } from "../src/lib/tickets/order";
 import {
   cleanStaffName,
@@ -14,7 +16,7 @@ import {
   type Session,
 } from "../src/lib/tickets/session";
 import { readTicketToken, ticketToken } from "../src/lib/tickets/token";
-import type { Fiesta } from "../src/lib/types";
+import type { Fiesta, PriceStage } from "../src/lib/types";
 import { createRepo, type Repo, type TicketRow } from "./repo";
 
 export interface Env {
@@ -112,19 +114,33 @@ async function withTokens(rows: TicketRow[], secret: string) {
   return Promise.all(rows.map(async (row) => ({ ...publicTicket(row), token: await ticketToken(row.id, secret) })));
 }
 
-function pricing(fiesta: Fiesta, sold: number, now: Date) {
-  const stage = currentStage(fiesta.stages, sold, now);
-  const next = nextStage(fiesta.stages, sold, now);
+interface CurrentSettings {
+  settings: FiestaSettings;
+  /** null while the fiesta still uses the defaults in src/data/fiestas.ts. */
+  version: number | null;
+  updatedBy: string | null;
+}
+
+/** Settings edited from the panel, or the defaults in src/data/fiestas.ts. */
+async function loadSettings(fiesta: Fiesta, repo: Repo): Promise<CurrentSettings> {
+  const stored = await repo.settings(fiesta.slug);
+  if (!stored) return { settings: defaultSettings(fiesta.stages), version: null, updatedBy: null };
+  return { settings: stored.settings, version: stored.updatedAt, updatedBy: stored.updatedBy };
+}
+
+function pricing(stages: PriceStage[], sold: number, now: Date) {
+  const stage = currentStage(stages, sold, now);
+  const next = nextStage(stages, sold, now);
   return {
     stage: stage.label,
     price: stage.price,
     nextStage: next ? { label: next.label, price: next.price } : null,
-    remainingInStage: remainingInStage(fiesta.stages, sold, now) ?? null,
+    remainingInStage: remainingInStage(stages, sold, now) ?? null,
   };
 }
 
 async function fiestaSummary(fiesta: Fiesta, repo: Repo, now: Date) {
-  const counts = await repo.counts(fiesta.slug);
+  const [counts, current] = await Promise.all([repo.counts(fiesta.slug), loadSettings(fiesta, repo)]);
   return {
     slug: fiesta.slug,
     name: fiesta.name,
@@ -133,7 +149,12 @@ async function fiestaSummary(fiesta: Fiesta, repo: Repo, now: Date) {
     ...counts,
     available: fiesta.capacity - counts.issued,
     overCapacity: counts.issued > fiesta.capacity,
-    ...pricing(fiesta, counts.issued, now),
+    ...pricing(current.settings.stages, counts.issued, now),
+    settings: current.settings,
+    settingsVersion: current.version,
+    settingsUpdatedBy: current.updatedBy,
+    /** What the purchase page shows as "vendidas" (null = hidden). */
+    publicSold: publicSold(current.settings, counts.issued),
   };
 }
 
@@ -146,9 +167,16 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
     /^\/api\/precio\/([a-z0-9-]+)$/,
     async ({ repo, params }) => {
       const fiesta = findFiesta(params[0]);
-      const sold = await repo.soldCount(fiesta.slug);
+      const [sold, { settings }] = await Promise.all([repo.soldCount(fiesta.slug), loadSettings(fiesta, repo)]);
+      const now = new Date();
       return json(
-        { ...pricing(fiesta, sold, new Date()), lowStock: isLowStock(fiesta.capacity, sold, fiesta.lowStockThreshold) },
+        {
+          ...pricing(settings.stages, sold, now),
+          lowStock: isLowStock(fiesta.capacity, sold, fiesta.lowStockThreshold),
+          paused: settings.salesPaused,
+          sold: publicSold(settings, sold),
+          stages: stageBoard(settings.stages, sold, now),
+        },
         200,
         { "cache-control": "public, max-age=60" },
       );
@@ -200,6 +228,82 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
   ],
 
   [
+    "POST",
+    /^\/api\/admin\/fiestas\/([a-z0-9-]+)\/settings$/,
+    async ({ request, env, repo, params }) => {
+      const session = await requireSession(request, env);
+      const fiesta = findFiesta(params[0]);
+      const data = await body(request);
+      const parsed = parseSettings(data.settings);
+      if (!parsed.ok) throw new HttpError(400, parsed.error);
+      const base = data.baseVersion;
+      if (base !== null && !(typeof base === "number" && Number.isInteger(base))) {
+        throw new HttpError(400, "Configuración inválida");
+      }
+      const conflict = new HttpError(409, "Otra persona cambió la configuración. Revisá los datos nuevos y guardá de nuevo.");
+      const current = await loadSettings(fiesta, repo);
+      if (current.version !== base) throw conflict;
+      const changes = describeChanges(current.settings, parsed.settings);
+      if (changes.length > 0) {
+        // Versions must grow even when two saves land in the same millisecond.
+        const version = Math.max(Date.now(), (base ?? 0) + 1);
+        if (!(await repo.saveSettings(fiesta.slug, parsed.settings, session.name, version, base, changes))) throw conflict;
+      }
+      return json({ fiesta: await fiestaSummary(fiesta, repo, new Date()), changes });
+    },
+  ],
+
+  [
+    "GET",
+    /^\/api\/admin\/fiestas\/([a-z0-9-]+)\/history$/,
+    async ({ request, env, repo, params }) => {
+      await requireSession(request, env);
+      const fiesta = findFiesta(params[0]);
+      return json({ entries: await repo.history(fiesta.slug, 30) });
+    },
+  ],
+
+  // Reads every ticket of the fiesta: the panel loads it on demand, not on its 20 s refresh.
+  [
+    "GET",
+    /^\/api\/admin\/fiestas\/([a-z0-9-]+)\/sales$/,
+    async ({ request, env, repo, params }) => {
+      await requireSession(request, env);
+      const fiesta = findFiesta(params[0]);
+      return json({ days: await repo.salesByDay(fiesta.slug) });
+    },
+  ],
+
+  [
+    "GET",
+    /^\/api\/admin\/fiestas\/([a-z0-9-]+)\/export$/,
+    async ({ request, env, repo, params }) => {
+      await requireSession(request, env);
+      const fiesta = findFiesta(params[0]);
+      const rows = await repo.allTickets(fiesta.slug);
+      const csv = ticketsCsv(
+        rows.map((r) => ({
+          buyer: r.buyer,
+          seq: r.seq,
+          of: r.of,
+          price: r.price,
+          issuedBy: r.issued_by,
+          issuedAt: r.issued_at,
+          usedAt: r.used_at,
+          voidedAt: r.voided_at,
+        })),
+      );
+      return new Response(csv, {
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": `attachment; filename="entradas-${fiesta.slug}.csv"`,
+          "cache-control": "no-store",
+        },
+      });
+    },
+  ],
+
+  [
     "GET",
     /^\/api\/admin\/tickets$/,
     async ({ request, env, repo, url }) => {
@@ -223,8 +327,9 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
       if (!buyer) throw new HttpError(400, "Escribí nombre y apellido");
       if (!isValidQuantity(data.quantity)) throw new HttpError(400, "La cantidad tiene que ser de 1 a 20");
       const now = Date.now();
-      const sold = await repo.soldCount(fiesta.slug);
-      const stage = currentStage(fiesta.stages, sold, new Date(now));
+      // Pause only stops public requests: staff still issue transfers already confirmed.
+      const [sold, { settings }] = await Promise.all([repo.soldCount(fiesta.slug), loadSettings(fiesta, repo)]);
+      const stage = currentStage(settings.stages, sold, new Date(now));
       const order = {
         id: randomId(),
         fiesta: fiesta.slug,

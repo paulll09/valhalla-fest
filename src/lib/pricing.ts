@@ -15,7 +15,7 @@ export function orderTotal(quantity: number, unitPrice: number): number {
 function isActive(stage: PriceStage, sold: number, now: Date): boolean {
   const underLimit = stage.maxSold === undefined || sold < stage.maxSold;
   const beforeEnd = stage.endsAt === undefined || now < new Date(stage.endsAt);
-  return underLimit && beforeEnd;
+  return !stage.closed && underLimit && beforeEnd;
 }
 
 function currentIndex(stages: PriceStage[], sold: number, now: Date): number {

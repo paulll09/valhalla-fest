@@ -5,6 +5,8 @@ export interface PriceStage {
   maxSold?: number;
   /** Stage ends at this ISO date-time. */
   endsAt?: string;
+  /** Closed by the owner from the panel ("agotada"), whatever its limit says. */
+  closed?: boolean;
 }
 
 export interface Dj {
