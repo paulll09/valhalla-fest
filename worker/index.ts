@@ -17,11 +17,14 @@ import {
 } from "../src/lib/tickets/session";
 import { readTicketToken, ticketToken } from "../src/lib/tickets/token";
 import type { Fiesta, PriceStage } from "../src/lib/types";
-import { createRepo, type Repo, type TicketRow } from "./repo";
+import { createRepo, type Repo, type StoredFlyer, type TicketRow } from "./repo";
+import { decodeBase64, FLYER_SIZE_ERROR, FLYER_TYPE_ERROR, imageType, MAX_FLYER_BYTES } from "../src/lib/flyer";
 
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  /** Flyers uploaded from /admin. */
+  FLYERS: R2Bucket;
   /** Shared staff password (wrangler secret). */
   ADMIN_PASSWORD: string;
   /** 32+ random characters that sign QR codes and sessions (wrangler secret). */
@@ -139,8 +142,16 @@ function pricing(stages: PriceStage[], sold: number, now: Date) {
   };
 }
 
+function flyerState(flyer: StoredFlyer | null) {
+  return { uploaded: flyer !== null, updatedAt: flyer?.updatedAt ?? null, updatedBy: flyer?.updatedBy ?? null };
+}
+
 async function fiestaSummary(fiesta: Fiesta, repo: Repo, now: Date) {
-  const [counts, current] = await Promise.all([repo.counts(fiesta.slug), loadSettings(fiesta, repo)]);
+  const [counts, current, flyer] = await Promise.all([
+    repo.counts(fiesta.slug),
+    loadSettings(fiesta, repo),
+    repo.flyer(fiesta.slug),
+  ]);
   return {
     slug: fiesta.slug,
     name: fiesta.name,
@@ -155,6 +166,7 @@ async function fiestaSummary(fiesta: Fiesta, repo: Repo, now: Date) {
     settingsUpdatedBy: current.updatedBy,
     /** What the purchase page shows as "vendidas" (null = hidden). */
     publicSold: publicSold(current.settings, counts.issued),
+    flyer: flyerState(flyer),
   };
 }
 
@@ -259,6 +271,67 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
       await requireSession(request, env);
       const fiesta = findFiesta(params[0]);
       return json({ entries: await repo.history(fiesta.slug, 30) });
+    },
+  ],
+
+  // Public: the flyer shown on the home section (uploaded one, or the one in the site files).
+  [
+    "GET",
+    /^\/api\/flyer\/([a-z0-9-]+)$/,
+    async ({ env, repo, url, params }) => {
+      const fiesta = findFiesta(params[0]);
+      const cache = { "cache-control": "public, max-age=60" };
+      const stored = await repo.flyer(fiesta.slug);
+      const object = stored ? await env.FLYERS.get(stored.key) : null;
+      if (stored && object) {
+        return new Response(object.body, {
+          headers: { "content-type": stored.contentType, "x-content-type-options": "nosniff", ...cache },
+        });
+      }
+      const fallback = fiesta.flyer ?? fiesta.poster;
+      if (!fallback) throw new HttpError(404, "Sin flyer");
+      return new Response(null, { status: 302, headers: { location: new URL(fallback, url).toString(), ...cache } });
+    },
+  ],
+
+  [
+    "POST",
+    /^\/api\/admin\/fiestas\/([a-z0-9-]+)\/flyer$/,
+    async ({ request, env, repo, params }) => {
+      const session = await requireSession(request, env);
+      const fiesta = findFiesta(params[0]);
+      const bytes = decodeBase64((await body(request)).image);
+      if (!bytes) throw new HttpError(400, FLYER_TYPE_ERROR);
+      if (bytes.length > MAX_FLYER_BYTES) throw new HttpError(413, FLYER_SIZE_ERROR);
+      const contentType = imageType(bytes);
+      if (!contentType) throw new HttpError(400, FLYER_TYPE_ERROR);
+
+      const previous = await repo.flyer(fiesta.slug);
+      const now = Date.now();
+      const key = `flyers/${fiesta.slug}/${now}-${crypto.randomUUID()}`;
+      await env.FLYERS.put(key, bytes, { httpMetadata: { contentType } });
+      const flyer = { key, contentType, updatedAt: now, updatedBy: session.name };
+      try {
+        await repo.setFlyer(fiesta.slug, flyer);
+      } catch (error) {
+        await env.FLYERS.delete(key);
+        throw error;
+      }
+      if (previous) await env.FLYERS.delete(previous.key);
+      return json({ flyer: flyerState(flyer) });
+    },
+  ],
+
+  [
+    "POST",
+    /^\/api\/admin\/fiestas\/([a-z0-9-]+)\/flyer\/reset$/,
+    async ({ request, env, repo, params }) => {
+      const session = await requireSession(request, env);
+      const fiesta = findFiesta(params[0]);
+      const previous = await repo.flyer(fiesta.slug);
+      await repo.clearFlyer(fiesta.slug, session.name, Date.now());
+      if (previous) await env.FLYERS.delete(previous.key);
+      return json({ flyer: flyerState(null) });
     },
   ],
 

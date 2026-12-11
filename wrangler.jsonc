@@ -19,5 +19,12 @@
       "database_id": "06295890-b76d-4e45-9d94-af70fa6f7f6f",
       "migrations_dir": "migrations"
     }
+  ],
+  // Flyers uploaded from /admin ("Cambiar flyer").
+  "r2_buckets": [
+    {
+      "binding": "FLYERS",
+      "bucket_name": "valhalla-flyers"
+    }
   ]
 }

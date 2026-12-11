@@ -285,6 +285,42 @@ export function createRepo(db: D1Database) {
       return results.map((r) => ({ by: r.changed_by, at: r.changed_at, changes: JSON.parse(r.changes) }));
     },
 
+    /** Flyer uploaded from the panel, if any. */
+    async flyer(fiesta: string): Promise<StoredFlyer | null> {
+      const row = await db
+        .prepare("SELECT object_key, content_type, updated_at, updated_by FROM fiesta_flyers WHERE fiesta = ?1")
+        .bind(fiesta)
+        .first<{ object_key: string; content_type: string; updated_at: number; updated_by: string }>();
+      return row
+        ? { key: row.object_key, contentType: row.content_type, updatedAt: row.updated_at, updatedBy: row.updated_by }
+        : null;
+    },
+
+    /** Points the fiesta at a new uploaded flyer and logs it, in one transaction. */
+    async setFlyer(fiesta: string, flyer: StoredFlyer): Promise<void> {
+      await db.batch([
+        db
+          .prepare(
+            `INSERT INTO fiesta_flyers (fiesta, object_key, content_type, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (fiesta) DO UPDATE SET object_key = ?2, content_type = ?3, updated_at = ?4, updated_by = ?5`,
+          )
+          .bind(fiesta, flyer.key, flyer.contentType, flyer.updatedAt, flyer.updatedBy),
+        db
+          .prepare("INSERT INTO settings_log (fiesta, changed_by, changed_at, changes) VALUES (?1, ?2, ?3, ?4)")
+          .bind(fiesta, flyer.updatedBy, flyer.updatedAt, JSON.stringify(["Flyer: nuevo"])),
+      ]);
+    },
+
+    /** Back to the flyer from the site files; logged only if there was an uploaded one. */
+    async clearFlyer(fiesta: string, by: string, at: number): Promise<void> {
+      await db.batch([
+        db.prepare("DELETE FROM fiesta_flyers WHERE fiesta = ?1").bind(fiesta),
+        db
+          .prepare("INSERT INTO settings_log (fiesta, changed_by, changed_at, changes) SELECT ?1, ?2, ?3, ?4 WHERE changes() = 1")
+          .bind(fiesta, by, at, JSON.stringify(["Flyer: original"])),
+      ]);
+    },
+
     /** Valid tickets and revenue per day of sale. Reads every ticket of the fiesta: load on demand only. */
     async salesByDay(fiesta: string): Promise<DaySales[]> {
       const { results } = await db
@@ -309,3 +345,10 @@ export function createRepo(db: D1Database) {
 }
 
 export type Repo = ReturnType<typeof createRepo>;
+
+export interface StoredFlyer {
+  key: string;
+  contentType: string;
+  updatedAt: number;
+  updatedBy: string;
+}

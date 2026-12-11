@@ -25,6 +25,7 @@ vi.mock("../src/data/fiestas", () => {
         ...base,
         slug: "reyes-2027",
         name: "Reyes",
+        flyer: "/media/flyers/reyes.webp",
         startsAt: "2027-01-06T00:30:00-03:00",
         capacity: 400,
         lowStockThreshold: 40,
@@ -41,7 +42,7 @@ const SECRET = "integration-secret-with-32-plus-characters";
 const PASSWORD = "clave-de-prueba";
 const BASE = "https://valhalla.test";
 
-let proxy: Awaited<ReturnType<typeof getPlatformProxy<{ DB: D1Database }>>>;
+let proxy: Awaited<ReturnType<typeof getPlatformProxy<{ DB: D1Database; FLYERS: R2Bucket }>>>;
 let env: Env;
 
 const MIGRATIONS = readdirSync(new URL("../migrations/", import.meta.url))
@@ -66,7 +67,7 @@ function statements(sql: string): string[] {
 }
 
 async function resetDb(db: D1Database) {
-  for (const table of ["tickets", "orders", "login_failures", "fiesta_counts", "fiesta_settings", "settings_log"]) {
+  for (const table of ["tickets", "orders", "login_failures", "fiesta_counts", "fiesta_settings", "settings_log", "fiesta_flyers"]) {
     await db.prepare(`DROP TABLE IF EXISTS ${table}`).run();
   }
   for (const file of MIGRATIONS) {
@@ -104,9 +105,10 @@ async function issue(cookie: string, fiesta: string, buyer: string, quantity: nu
 }
 
 beforeAll(async () => {
-  proxy = await getPlatformProxy<{ DB: D1Database }>({ configPath: "wrangler.jsonc", persist: false });
+  proxy = await getPlatformProxy<{ DB: D1Database; FLYERS: R2Bucket }>({ configPath: "wrangler.jsonc", persist: false });
   env = {
     DB: proxy.env.DB,
+    FLYERS: proxy.env.FLYERS,
     ASSETS: { fetch: async () => new Response("asset") } as unknown as Fetcher,
     ADMIN_PASSWORD: PASSWORD,
     TOKEN_SECRET: SECRET,
@@ -119,6 +121,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await resetDb(env.DB);
+  const stored = await env.FLYERS.list();
+  if (stored.objects.length) await env.FLYERS.delete(stored.objects.map((o) => o.key));
 });
 
 describe("staff login (S3)", () => {
@@ -635,5 +639,89 @@ describe("what is left and next price on the home section (S11, S12)", () => {
       first.data.fiesta.settingsVersion,
     );
     expect(second.data.fiesta.settings).toMatchObject({ remainingVisible: true, nextPriceVisible: false, salesPaused: true });
+  });
+});
+
+// ---- Flyer from the panel (S13) ----
+
+/** Smallest byte strings the server recognizes, padded like a real file. */
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(200).fill(7)]);
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(200).fill(9)]);
+const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+const uploadFlyer = (cookie: string, bytes: Uint8Array, slug = "reyes-2027") =>
+  call(`/api/admin/fiestas/${slug}/flyer`, { cookie, body: { image: b64(bytes) } });
+
+describe("flyer from the panel (S13)", () => {
+  it("serves the flyer from the site files until one is uploaded", async () => {
+    const res = await call("/api/flyer/reyes-2027");
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(BASE + "/media/flyers/reyes.webp");
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    expect((await call("/api/flyer/ano-nuevo-2027")).status).toBe(404);
+    expect((await call("/api/flyer/nada")).status).toBe(404);
+  });
+
+  it("requires a staff session to change it", async () => {
+    expect((await uploadFlyer("", JPEG)).status).toBe(401);
+    expect((await call("/api/admin/fiestas/reyes-2027/flyer/reset", { body: {} })).status).toBe(401);
+  });
+
+  it("stores an uploaded image, serves it, and logs who changed it", async () => {
+    const cookie = await login("Dueño");
+    const res = await uploadFlyer(cookie, JPEG);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ flyer: { uploaded: true, updatedBy: "Dueño" } });
+
+    const served = await call("/api/flyer/reyes-2027");
+    expect(served.status).toBe(200);
+    expect(served.headers.get("content-type")).toBe("image/jpeg");
+    expect(served.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(JPEG);
+
+    const history = (await (await call("/api/admin/fiestas/reyes-2027/history", { cookie })).json()) as any;
+    expect(history.entries[0]).toMatchObject({ by: "Dueño", changes: ["Flyer: nuevo"] });
+  });
+
+  it("replaces the previous upload without keeping the old file", async () => {
+    const cookie = await login();
+    await uploadFlyer(cookie, JPEG);
+    await uploadFlyer(cookie, PNG);
+    const served = await call("/api/flyer/reyes-2027");
+    expect(served.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(PNG);
+    expect((await env.FLYERS.list()).objects).toHaveLength(1);
+  });
+
+  it("goes back to the original flyer", async () => {
+    const cookie = await login();
+    await uploadFlyer(cookie, JPEG);
+    const res = await call("/api/admin/fiestas/reyes-2027/flyer/reset", { cookie, body: {} });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ flyer: { uploaded: false } });
+    expect((await call("/api/flyer/reyes-2027")).status).toBe(302);
+    expect((await env.FLYERS.list()).objects).toHaveLength(0);
+    const history = (await (await call("/api/admin/fiestas/reyes-2027/history", { cookie })).json()) as any;
+    expect(history.entries[0].changes).toEqual(["Flyer: original"]);
+  });
+
+  it.each([
+    ["text instead of an image", { image: b64(new TextEncoder().encode("<svg onload=alert(1)>")) }, 400, "La imagen tiene que ser JPG, PNG o WebP"],
+    ["no image", {}, 400, "La imagen tiene que ser JPG, PNG o WebP"],
+    ["broken base64", { image: "%%%" }, 400, "La imagen tiene que ser JPG, PNG o WebP"],
+    ["more than 2 MB", { image: b64(new Uint8Array([0xff, 0xd8, 0xff, ...new Array(2 * 1024 * 1024).fill(1)])) }, 413, "La imagen pesa más de 2 MB"],
+  ])("rejects %s and keeps the current flyer", async (_, payload, status, error) => {
+    const cookie = await login();
+    const res = await call("/api/admin/fiestas/reyes-2027/flyer", { cookie, body: payload });
+    expect(res.status).toBe(status);
+    expect(await res.json()).toEqual({ error });
+    expect((await env.FLYERS.list()).objects).toHaveLength(0);
+    expect((await call("/api/flyer/reyes-2027")).status).toBe(302);
+  });
+
+  it("shows the flyer state in the panel summary", async () => {
+    const cookie = await login("Dueño");
+    expect((await reyesStats(cookie)).flyer).toEqual({ uploaded: false, updatedAt: null, updatedBy: null });
+    await uploadFlyer(cookie, JPEG);
+    expect((await reyesStats(cookie)).flyer).toMatchObject({ uploaded: true, updatedBy: "Dueño" });
   });
 });
