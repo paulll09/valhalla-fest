@@ -1,6 +1,6 @@
 import type { Fiesta } from "../lib/types";
 
-// The fiesta on sale. One at a time: when it ends, the next one is added here.
+// Fiestas, newest first. The home page sells the next one that has not started yet.
 // Prices and limits below are the starting point; the owner edits them from /admin.
 export const fiestas: Fiesta[] = [
   {
